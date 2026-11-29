@@ -63,3 +63,10 @@ jobs:
           flutter test --no-pub
       - name: Build an Android debug APK
         run: flutter build apk --debug --target-platform android-arm64 --no-pub
+
+      - name: Save the Android debug APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: Daymark-Android-debug
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error

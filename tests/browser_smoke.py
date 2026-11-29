@@ -1,6 +1,8 @@
 """Exercise the built Daymark app in Chromium with an isolated workspace."""
 
+from contextlib import contextmanager
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -41,8 +43,13 @@ def exercise(browser, url):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
+    page.get_by_role("button", name="Open calendar", exact=True).click()
+    expect(page.get_by_role("heading", name="Calendar", exact=True)).to_be_visible()
+    sample = page.get_by_role("button", name="Load sample data")
+    sample.click()
+    expect(sample).to_have_count(0)
+    page.get_by_role("link", name="Today", exact=True).click()
     expect(page.get_by_role("heading", name="Today", exact=True)).to_be_visible()
-    page.get_by_role("button", name="Load sample data").click()
     expect(page.get_by_role("heading", name="Coming up")).to_be_visible()
     expect(page.locator(".schedule-panel")).to_have_css("backdrop-filter", "none")
     expect(page.locator(".event-row").first).to_have_css("backdrop-filter", "none")
@@ -130,6 +137,7 @@ def exercise(browser, url):
       const cache = await caches.keys();
       const entries = await (await caches.open(cache.find(key => key.startsWith('daymark-shell-')))).keys();
       return entries.some(item => item.url.endsWith('.woff2')) &&
+        entries.some(item => item.url.includes('/bennett-university-library-') && item.url.endsWith('.webp')) &&
         !entries.some(item => item.url.includes('/api/'));
     }""")
     context.set_offline(True)
@@ -148,6 +156,9 @@ def mobile(browser, url):
     page = phone.new_page()
     page.goto(url)
     expect(page.locator("html")).to_have_css("background-color", "rgb(18, 22, 31)")
+    page.get_by_role("button", name="Open calendar", exact=True).click()
+    expect(page.get_by_role("heading", name="Calendar", exact=True)).to_be_visible()
+    page.get_by_role("link", name="Today", exact=True).click()
     expect(page.get_by_role("heading", name="Today", exact=True)).to_be_visible()
     expect(page.get_by_role("navigation", name="Mobile workspace")).to_be_visible()
     if screenshot := os.getenv("DAYMARK_SMOKE_SCREENSHOT"):
@@ -163,28 +174,85 @@ def mobile(browser, url):
     phone.close()
 
 
-def main():
-    if not (ROOT / "frontend" / "dist" / "index.html").is_file():
-        raise SystemExit("Build the frontend before running the browser smoke test.")
+def protected_login(browser, url, password, width, height):
+    context = browser.new_context(viewport={"width": width, "height": height}, color_scheme="dark",
+                                  has_touch=width < 600, is_mobile=width < 600)
+    page = context.new_page()
+    page_errors = []
+    page.on("pageerror", lambda error: page_errors.append(str(error)))
+    page.goto(url + "/#study")
+    cover = page.get_by_role("heading", name="Plan study time")
+    login = page.get_by_role("button", name="Log in", exact=True)
+    expect(cover).to_be_visible()
+    expect(page.get_by_role("link", name="Calendar", exact=True)).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth") == width
+    login.click()
+    field = page.get_by_label("Workspace password")
+    expect(field).to_be_focused()
+    page.get_by_role("button", name="Back", exact=True).click()
+    expect(login).to_be_focused()
+    login.click()
+    field.fill("wrong-demo-entry")
+    login.click()
+    expect(page.get_by_role("alert")).to_have_text("Incorrect password")
+    field.fill(password)
+    login.click()
+    calendar = page.get_by_role("heading", name="Calendar", exact=True)
+    expect(calendar).to_be_visible()
+    page.get_by_role("button", name="day", exact=True).click()
+    if page.get_by_role("button", name="Load sample data").count():
+        page.get_by_role("button", name="Load sample data").click()
+    expect(page.locator(".timed-item").filter(has_text="Database Systems Lab")).to_be_visible()
+    page.get_by_role("button", name="month", exact=True).click()
+    expect(page).to_have_url(url + "/#calendar")
+    page.reload()
+    expect(calendar).to_be_visible()
+    for section in ["Today", "Tasks", "Study", "Settings"]:
+        page.get_by_role("link", name=section, exact=True).click()
+        expect(page.get_by_role("heading", name=section, exact=True)).to_be_visible()
+    page.get_by_role("button", name="Sign out").click()
+    expect(cover).to_be_visible()
+    page.goto(url + "/#calendar")
+    expect(login).to_be_enabled()
+    expect(calendar).to_have_count(0)
+    assert not page_errors, page_errors
+    context.close()
+
+
+@contextmanager
+def serve(password=""):
     port = free_port()
     url = f"http://localhost:{port}"
     with tempfile.TemporaryDirectory() as temp:
         env = {**os.environ, "DAYMARK_ORIGIN": url, "DAYMARK_DB": str(Path(temp) / "smoke.sqlite3"),
-               "DAYMARK_PASSWORD": "", "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "", "DAYMARK_BENNETT_ICS": ""}
+               "DAYMARK_PASSWORD": password, "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "", "DAYMARK_BENNETT_ICS": ""}
         server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
                                    "--port", str(port), "--no-access-log"], cwd=ROOT, env=env)
         try:
             wait_for_server(url, server)
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(executable_path=os.getenv("DAYMARK_CHROMIUM"),
-                                                     args=["--no-sandbox"])
-                exercise(browser, url)
-                mobile(browser, url)
-                browser.close()
+            yield url
         finally:
             server.terminate()
             server.wait(timeout=8)
-    print("Chromium desktop, mobile, and offline workflows passed.")
+
+
+def main():
+    if not (ROOT / "frontend" / "dist" / "index.html").is_file():
+        raise SystemExit("Build the frontend before running the browser smoke test.")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv("DAYMARK_CHROMIUM"),
+                                             args=["--no-sandbox"])
+        try:
+            with serve() as url:
+                exercise(browser, url)
+                mobile(browser, url)
+            password = secrets.token_urlsafe(24)
+            with serve(password) as url:
+                for width, height in [(1366, 900), (820, 1180), (390, 844)]:
+                    protected_login(browser, url, password, width, height)
+        finally:
+            browser.close()
+    print("Chromium desktop, tablet, mobile, login and offline workflows passed.")
 
 
 if __name__ == "__main__":

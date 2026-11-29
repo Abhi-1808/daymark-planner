@@ -11,8 +11,8 @@ A class can be in MyCamu, a deadline in Bennett LMS, and a study session in Goog
 Install Git, Python 3.11 or newer, and Node.js 22.12 or newer with npm. Then run:
 
 ```bash
-git clone https://github.com/Abhi-1808/daymark-student-planner.git
-cd daymark-student-planner
+git clone https://github.com/Abhi-1808/daymark-planner.git
+cd daymark-planner
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -23,7 +23,14 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log
 
 In Windows PowerShell, use `py -3 -m venv .venv` to create the environment. Skip the `source` line and use `./.venv/Scripts/python.exe` in place of `python` in the install and launch commands.
 
-Open [http://localhost:8000](http://localhost:8000) and choose **Load sample data** to explore without connecting accounts. Use **New** for your first class or task. You can remove the sample records in Settings.
+Open [http://localhost:8000](http://localhost:8000). The Bennett University Library cover opens the month calendar. A local workspace shows **Open calendar**. To demonstrate sign-in, set your own `DAYMARK_PASSWORD` of at least 12 characters in `.env` and restart Daymark. **Log in** then opens Calendar, and **Settings → Sign out** returns to the cover.
+
+### Demo on a laptop and phone
+
+1. Start with an empty workspace and select **Load sample data** in Calendar. The classes, tasks and exam are dated around the day you present. You can remove the examples in Settings.
+2. Switch between **Month**, **Week** and **Day**, open a class, then use **Tasks** to add and complete a task. **Study** can preview study blocks before adding them to the calendar.
+3. To show the same data on an Android phone or tablet over USB, enable USB debugging and authorize your laptop. With Android platform tools installed, run `adb reverse tcp:8000 tcp:8000` on the laptop, then open `http://localhost:8000` in Chrome on the device. Keep the backend running. [Android port forwarding](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server)
+4. For wireless access or the Flutter APK, use the [private HTTPS setup](docs/setup.md#private-phone-access). A successful **Daymark checks** Android job attaches **Daymark-Android-debug** to the [Actions run](https://github.com/Abhi-1808/daymark-planner/actions/workflows/checks.yml). Extract the archive, install the ARM64 debug APK, and enter the same private HTTPS address. Calendar and Tasks then use the laptop's workspace.
 
 ## How do I plan my day?
 

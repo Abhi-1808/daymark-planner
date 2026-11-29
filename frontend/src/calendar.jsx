@@ -120,7 +120,7 @@ function Timeline({ mode, focus, today, byDay, open, pick, prefs, now, create, c
   </div></div>
 }
 
-export function CalendarView({ day, setDay, mode, setMode, records, prefs, today, now, open, create, canEdit, hidden, setHidden }) {
+export function CalendarView({ day, setDay, mode, setMode, records, prefs, today, now, open, create, canEdit, hidden, setHidden, loadSample }) {
   const [filters, setFilters] = useState(false)
   const first = mode === 'month' ? weekStart(day.slice(0, 7) + '-01') : mode === 'week' ? weekStart(day) : day
   const last = addDays(first, mode === 'month' ? 41 : mode === 'week' ? 6 : 0)
@@ -133,7 +133,10 @@ export function CalendarView({ day, setDay, mode, setMode, records, prefs, today
   function flip(id) { setHidden(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]) }
   return <>
     <header className="page-heading"><div><h1>Calendar</h1><p>Classes, deadlines, and study blocks share one timetable.</p></div>
-      {canEdit && <button className="button primary" onClick={() => create('event')}><Plus size={17} /> New event</button>}</header>
+      {canEdit && <div className="inline">
+        {loadSample && <button type="button" className="button secondary" onClick={loadSample}>Load sample data</button>}
+        <button className="button primary" onClick={() => create('event')}><Plus size={17} /> New event</button>
+      </div>}</header>
     <section className="panel calendar-panel">
       <div className="calendar-toolbar">
         <div className="calendar-navigation"><div className="inline"><IconButton icon={ChevronLeft} label="Previous period" onClick={() => move(-1)} />

@@ -12,8 +12,8 @@ self.addEventListener('install', event => {
     await cache.addAll([...STATIC.slice(1), ...new Set(assets)])
     for (const asset of assets.filter(path => path.endsWith('.css'))) {
       const css = await (await cache.match(asset)).text()
-      const fonts = [...css.matchAll(/url\(["']?(\/assets\/[^)"']+\.woff2?)["']?\)/g)].map(match => match[1])
-      if (fonts.length) await cache.addAll([...new Set(fonts)])
+      const resources = [...css.matchAll(/url\(["']?(\/assets\/[^)"']+\.(?:woff2?|webp))["']?\)/g)].map(match => match[1])
+      if (resources.length) await cache.addAll([...new Set(resources)])
     }
     await self.skipWaiting()
   })())

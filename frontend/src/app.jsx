@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { api, clearCache, readCache, writeCache } from './api.js'
 import { applyTheme, colorMode, remember, remind } from './device.js'
+import { Cover } from './cover.jsx'
 import { CalendarView } from './calendar.jsx'
 import { makeDraft, RecordEditor } from './editor.jsx'
 import { addDays, categories, conflicts, dateLabel, dayOf, duplicateState, expand, inputRecord, quickAdd, sources } from './planner.js'
@@ -23,7 +24,7 @@ const pages = {
 }
 const getPage = () => {
   const route = location.hash.slice(1)
-  return Object.hasOwn(pages, route) ? route : 'today'
+  return Object.hasOwn(pages, route) ? route : 'calendar'
 }
 function cachedFilters() {
   try {
@@ -34,26 +35,6 @@ function cachedFilters() {
 
 export function Brand() {
   return <span className="brand"><img src="/daymark.svg" alt="" width="36" height="36" /><strong>daymark<span>.</span></strong></span>
-}
-
-function WelcomeScreen({ login, locked, error, retry }) {
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-  return <div className="welcome-screen"><section className="panel inset">
-    <Brand />
-    {locked ? <><h1>Sign in to Daymark</h1><p className="muted">Enter your workspace password.</p>
-      <form className="stack space-top" onSubmit={async event => {
-        event.preventDefault()
-        setBusy(true); setProblem('')
-        try { await login(password) } catch (reason) { setProblem(reason.message) } finally { setBusy(false) }
-      }}>
-        <Field label="Workspace password"><input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} autoFocus /></Field>
-        <ErrorText error={problem} /><button className="button primary" disabled={busy}>Sign in <ArrowRight size={17} /></button>
-      </form></>
-      : error ? <><h1>Daymark is unavailable</h1><ErrorText error={error} /><button className="button primary space-top" onClick={retry}>Try again</button></>
-        : <p className="muted space-top" role="status">Opening your workspace…</p>}
-  </section></div>
 }
 
 function SearchPanel({ records, close, open }) {
@@ -111,6 +92,9 @@ function DuplicatePanel({ matches, close, canEdit, revision, zone, request }) {
 export function App() {
   const [workspace, setWorkspace] = useState(null)
   const [locked, setLocked] = useState(false)
+  const [localEntered, setLocalEntered] = useState(() => {
+    try { return sessionStorage.getItem('daymark-local-entered') === 'yes' } catch { return false }
+  })
   const [loadingError, setLoadingError] = useState('')
   const [offline, setOffline] = useState(0)
   const [now, setNow] = useState(Date.now)
@@ -150,6 +134,19 @@ export function App() {
     toastTimer.current = setTimeout(() => setToast(null), 5000)
   }, [])
 
+  const lockWorkspace = useCallback(async () => {
+    visible.current = null
+    cacheDate.current = 0
+    setWorkspace(null)
+    setLocked(true)
+    setOffline(0)
+    setDialog(null)
+    setMenu(false)
+    setToast(null)
+    setLoadingError('')
+    await clearCache()
+  }, [])
+
   const refresh = useCallback(async () => {
     const id = ++reqId.current
     try {
@@ -169,13 +166,7 @@ export function App() {
     } catch (error) {
       if (id !== reqId.current) return
       if (error.status === 401) {
-        visible.current = null
-        cacheDate.current = 0
-        setWorkspace(null)
-        setLocked(true)
-        setDialog(null)
-        setOffline(0)
-        await clearCache()
+        await lockWorkspace()
       } else {
         const cached = await readCache()
         if (id !== reqId.current) return
@@ -189,7 +180,7 @@ export function App() {
         }
       }
     }
-  }, [])
+  }, [lockWorkspace])
 
   useEffect(() => {
     const query = new URLSearchParams(location.search)
@@ -300,7 +291,9 @@ export function App() {
   async function logout() {
     try {
       await api('/api/logout', { method: 'POST' })
-      await refresh()
+      reqId.current += 1
+      history.replaceState(null, '', location.pathname + location.search)
+      await lockWorkspace()
     } catch (error) { notify(error.message) }
   }
   function checkWarnings(body, id) {
@@ -316,10 +309,27 @@ export function App() {
       .map(pair => ({ title: pair.first.id === proposal ? pair.second.title : pair.first.title, minutes: pair.minutes }))
   }
 
-  if (!workspace) return <WelcomeScreen locked={locked} error={loadingError} retry={refresh} login={async password => {
-    await api('/api/login', { method: 'POST', payload: { password } })
-    await refresh()
-  }} />
+  function startCalendar() {
+    setDay(null)
+    setMode('month')
+    setPage('calendar')
+    history.replaceState(null, '', location.pathname + location.search + '#calendar')
+    window.scrollTo(0, 0)
+  }
+
+  if (!workspace || (!workspace.protected && !localEntered)) return <Cover
+    locked={locked} local={Boolean(workspace && !workspace.protected)} error={loadingError} retry={refresh}
+    enterLocal={() => {
+      startCalendar()
+      setLocalEntered(true)
+      try { sessionStorage.setItem('daymark-local-entered', 'yes') } catch { /* optional in local mode */ }
+    }}
+    login={async password => {
+      await api('/api/login', { method: 'POST', payload: { password } })
+      startCalendar()
+      await refresh()
+    }}
+  />
 
   const count = matches.pairs.filter(pair => !pair.hidden).length
   const close = () => setDialog(null)
@@ -333,7 +343,7 @@ export function App() {
   ))
   return <div className="shell">
     <aside className="sidebar">
-      <button className="brand-link" onClick={() => nav('today')} aria-label="Daymark home"><Brand /></button>
+      <button className="brand-link" onClick={() => nav('calendar')} aria-label="Daymark home"><Brand /></button>
       <nav className="navigation" aria-label="Workspace">{links}</nav>
       <div className="sidebar-foot"><span className="avatar">{workspace.preferences.name.slice(0, 1).toUpperCase()}</span>
         <strong>{workspace.preferences.name}</strong>
@@ -341,7 +351,7 @@ export function App() {
     </aside>
     <div className="main-shell min-w-0">
       <header className="topbar">
-        <button className="mobile-brand brand-link" onClick={() => nav('today')} aria-label="Daymark home"><Brand /></button>
+        <button className="mobile-brand brand-link" onClick={() => nav('calendar')} aria-label="Daymark home"><Brand /></button>
         <div className="topbar-actions flex min-w-0 items-center">
           {count > 0 && <button className="button review-button" onClick={() => setDialog({ type: 'duplicates' })}><CopyCheck size={16} /> <span>Review</span> {count}</button>}
           <button className="search-button" aria-label="Search anything" onClick={() => setDialog({ type: 'search' })}><Search size={17} /><span>Search anything</span><kbd><Command size={11} /> K</kbd></button>
@@ -367,7 +377,7 @@ export function App() {
           <span>Offline view · Last loaded {new Date(offline).toLocaleString()}</span><button className="text-button" onClick={refresh}>Retry</button></div>}
         {page === 'today' && <Today {...common} workspace={workspace} visibleRecords={records} nav={nav} setDay={setDay} sample={sample} />}
         {page === 'calendar' && <CalendarView {...common} day={focus} setDay={setDay} mode={mode} setMode={setMode} records={records}
-          prefs={workspace.preferences} hidden={filters} setHidden={setFilters} />}
+          prefs={workspace.preferences} hidden={filters} setHidden={setFilters} loadSample={workspace.records.length === 0 ? sample : undefined} />}
         {page === 'tasks' && <Tasks {...common} records={records} zone={zone} />}
         {page === 'study' && <Study {...common} workspace={workspace} courses={courses} matches={matches} confirm={async preview => {
           const result = await request('/api/plan', { method: 'POST', payload: { revision: preview.revision, created: preview.created, blocks: preview.blocks } })
