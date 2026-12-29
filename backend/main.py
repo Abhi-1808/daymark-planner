@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import campus
+from .backup import WorkspaceBackup
 from .config import ROOT, Settings
 from .demo import demo_records
 from .models import Input, Preferences, Record
@@ -32,6 +33,7 @@ CampusSource = Literal["bennett-lms", "camu", "csv", "ics", "demo"]
 COOKIE = "daymark_session"
 DIST = ROOT / "frontend" / "dist"
 MAX_UPLOAD = 2_000_000
+MAX_BACKUP = 50_000_000
 CAMU_DISABLED_MESSAGE = (
     "Automatic MyCamu sign-in and session refresh are disabled pending a supported integration. "
     "Saved sessions are not used and existing timetable data is retained. "
@@ -60,6 +62,10 @@ class ConnectionStart(Input):
     subscription_url: str = Field(min_length=1, max_length=4096)
 
 
+class DesktopOutlookStart(Input):
+    account: str = Field(default="", max_length=320)
+
+
 def create_app(config=None, transport=None):
     cfg = config or Settings()
     store = Store(cfg.db)
@@ -75,34 +81,35 @@ def create_app(config=None, transport=None):
 
     @asynccontextmanager
     async def lifespan(_app):
-        store.init()
-        store.recover_interrupted_syncs()
-        providers.initialize()
-        for name, locator in (("bennett", cfg.bennett_url), ("camu", cfg.camu_file)):
-            if locator and not store.connection(name):
-                store.connect(name, digest(str(locator)), keep_records=name == "camu")
+        with store.workspace_lock():
+            store.init()
+            store.recover_interrupted_syncs()
+            providers.initialize()
+            for name, locator in (("bennett", cfg.bennett_url), ("camu", cfg.camu_file)):
+                if locator and not store.connection(name):
+                    store.connect(name, digest(str(locator)), keep_records=name == "camu")
 
-        async def periodic():
-            while True:
-                for provider in providers.locks:
-                    try:
-                        if await asyncio.to_thread(providers.should_skip_automatic, provider):
-                            continue
-                        await asyncio.to_thread(providers.sync, provider)
-                    except Exception:
-                        # One provider failing must not stop the others or the loop.
-                        # The sync attempt owns its status. It may already have been disconnected.
-                        logging.getLogger(__name__).warning("Automatic refresh failed for %s", provider)
-                await asyncio.sleep(cfg.sync_seconds)
+            async def periodic():
+                while True:
+                    for provider in providers.locks:
+                        try:
+                            if await asyncio.to_thread(providers.should_skip_automatic, provider):
+                                continue
+                            await asyncio.to_thread(providers.sync, provider)
+                        except Exception:
+                            # One provider failing must not stop the others or the loop.
+                            # The sync attempt owns its status. It may already have been disconnected.
+                            logging.getLogger(__name__).warning("Automatic refresh failed for %s", provider)
+                    await asyncio.sleep(cfg.sync_seconds)
 
-        task = asyncio.create_task(periodic()) if cfg.sync_seconds else None
-        try:
-            yield
-        finally:
-            if task:
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+            task = asyncio.create_task(periodic()) if cfg.sync_seconds else None
+            try:
+                yield
+            finally:
+                if task:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
 
     app = FastAPI(title="Daymark", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[hostname])
@@ -222,6 +229,17 @@ def create_app(config=None, transport=None):
         connections["bennett"]["browser"] = local_desktop(request)
         if connections["google"]["state"] == "ready":
             connections["google"]["notice"] = providers.google_notice()
+        if connections["microsoft"]["connected"]:
+            access = providers.microsoft_connection_access()
+            connections["microsoft"]["access"] = access
+            connections["microsoft"]["notice"] = providers.microsoft_notice(access)
+        connections["microsoft"]["shared_calendars"] = cfg.microsoft_shared_calendars
+        connections["microsoft"]["mode"] = providers.microsoft_mode()
+        local = not cfg.secure and request.client and request.client.host in ("127.0.0.1", "::1")
+        connections["microsoft"]["desktop"] = providers.desktop_outlook_status() if local else {
+            "supported": False, "installed": False,
+        }
+        connections["microsoft"]["graph_available"] = providers.oauth_available("microsoft")
         return {**snapshot, "connections": connections, "protected": bool(cfg.password), "outlook_mail": cfg.microsoft_mail}
 
     @app.post("/api/records", status_code=201, dependencies=secure)
@@ -272,8 +290,8 @@ def create_app(config=None, transport=None):
         store.restore(record_id)
         return {"ok": True}
 
-    @app.post("/api/import/camu-weeks", dependencies=secure)
-    def import_camu_weeks(weeks: list[dict]):
+    @app.post("/api/import/camu-weeks")
+    def import_camu_weeks(weeks: list[dict], session: str = Depends(require)):
         """Import one or more validated MyCamu week views (same shape as the browser capture)."""
         if not 1 <= len(weeks) <= 12:
             raise HTTPException(422, "Provide between 1 and 12 timetable weeks")
@@ -281,15 +299,16 @@ def create_app(config=None, transport=None):
             parsed = campus.validated_weeks(campus.parse_week(view) for view in weeks)
         except ProviderError as error:
             raise HTTPException(422, str(error)) from None
-        attempt = store.begin_sync("camu")
+        attempt = store.begin_sync("camu", session=session)
         if attempt is None:
             raise HTTPException(409, "A MyCamu import is already running.")
         try:
-            counts = store.import_week(parsed, None, attempt=attempt)
+            counts = store.import_week(parsed, None, attempt=attempt, session=session)
         except Exception:
             store.mark_sync("camu", "error", "The timetable could not be saved.", attempt=attempt)
             raise
         if counts is None:
+            store.mark_sync("camu", "error", "The timetable import ended before completion.", attempt=attempt)
             raise HTTPException(409, "This timetable import was superseded.")
         totals = Counter(record.kind for entries in parsed.values() for record in entries.values())
         count = sum(len(entries) for entries in parsed.values())
@@ -297,13 +316,11 @@ def create_app(config=None, transport=None):
                 "imported": counts["imported"], "updated": counts["updated"],
                 "unchanged": counts["unchanged"]}
 
-    @app.post("/api/import/{source}", dependencies=secure)
-    async def import_file(source: CampusSource, request: Request, format: Literal["csv", "ics"], preview: bool = False):
-        """Import a CSV or ICS file. Set preview=true to validate without writing.
-
-        When preview is true, returns the count and totals but does not commit.
-        This lets the frontend show a confirmation step before writing.
-        """
+    @app.post("/api/import/{source}")
+    async def import_file(source: CampusSource, request: Request, format: Literal["csv", "ics"], preview: bool = False,
+                          mode: Literal["merge", "replace"] = "merge", revision: str | None = None,
+                          session: str = Depends(require)):
+        """Preview or commit an explicit merge or full-source replacement."""
         if source == "demo":
             raise HTTPException(400, "Use the sample data action")
         data = bytearray()
@@ -320,10 +337,11 @@ def create_app(config=None, transport=None):
             raise HTTPException(422, details) from None
         totals = dict(Counter(record.kind for record in entries.values()))
         count = len(entries)
-        if preview:
-            return {"count": count, "totals": totals, "preview": True}
-        await asyncio.to_thread(store.import_records, source, entries)
-        return {"count": count, "totals": totals}
+        result = await asyncio.to_thread(store.import_file, source, entries, mode,
+                                         preview=preview, revision=revision, session=session)
+        if result is None:
+            raise HTTPException(409, "The workspace or import changed. Review the file again before importing.")
+        return {"count": count, "totals": totals, "preview": preview, **result}
 
     @app.delete("/api/import/{source}", dependencies=secure)
     def clear_import(source: CampusSource | Literal["camu-week"]):
@@ -341,9 +359,38 @@ def create_app(config=None, transport=None):
         return Response(write_csv(store.snapshot()["records"]), media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="daymark.csv"'})
 
+    @app.get("/api/backup.json", dependencies=secure)
+    def backup():
+        return JSONResponse(store.backup(), headers={"Content-Disposition": 'attachment; filename="daymark-backup.json"'})
+
+    @app.post("/api/backup")
+    async def restore_backup(request: Request, session: str = Depends(require)):
+        data = bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data) > MAX_BACKUP:
+                raise HTTPException(413, "Choose a backup smaller than 50 MB.")
+        try:
+            backup = WorkspaceBackup.model_validate_json(bytes(data))
+        except (ValueError, TypeError, OverflowError):
+            raise HTTPException(422, "Choose a valid Daymark workspace backup.") from None
+        if not await asyncio.to_thread(store.restore_backup, backup, session=session):
+            raise HTTPException(409, "Restore requires an empty workspace with no connected accounts or running imports.")
+        return {"count": len(backup.records)}
+
     @app.post("/api/connections/camu/browser", dependencies=secure)
     def camu_browser_disabled():
         raise HTTPException(410, CAMU_DISABLED_MESSAGE)
+
+    @app.post("/api/connections/microsoft/desktop")
+    def outlook_desktop(request: Request, body: DesktopOutlookStart | None = None, session: str = Depends(require)):
+        if cfg.secure or not request.client or request.client.host not in ("127.0.0.1", "::1"):
+            raise HTTPException(403, "Classic Outlook can only connect from Daymark on the same computer.")
+        try:
+            providers.connect_desktop_outlook(body.account.strip() if body else "", session=session)
+        except ProviderError as error:
+            raise HTTPException(422, str(error)) from None
+        return status(store.snapshot(with_connections=True))["microsoft"]
 
     @app.post("/api/connections/{provider}/browser")
     async def school_browser(provider: Literal["bennett"], request: Request, session: str = Depends(require)):
@@ -355,7 +402,7 @@ def create_app(config=None, transport=None):
         async with school_lock:
             previous = await asyncio.to_thread(store.connection, provider)
             cancelled = threading.Event()
-            attempt = await asyncio.to_thread(store.begin_sync, provider)
+            attempt = await asyncio.to_thread(store.begin_sync, provider, session=session)
             if attempt is None:
                 raise HTTPException(409, "A refresh is already running for this source.")
 
@@ -374,7 +421,8 @@ def create_app(config=None, transport=None):
                     raise HTTPException(409, "School sign-in ended. No changes were made.")
                 token = await asyncio.to_thread(providers.seal_feed, result)
                 counts = await asyncio.to_thread(store.install_bennett, previous and previous["token"], token,
-                                                 entries, datetime.now(timezone.utc).isoformat(), attempt=attempt)
+                                                 entries, datetime.now(timezone.utc).isoformat(),
+                                                 attempt=attempt, session=session)
                 totals = Counter(record.kind for record in entries.values())
                 if counts is None:
                     raise HTTPException(409, "The connection changed during sign-in. Try again.")
@@ -413,14 +461,13 @@ def create_app(config=None, transport=None):
             if provider != "bennett":
                 raise HTTPException(422, "Use a subscription link for Bennett LMS.")
             try:
-                providers.save_bennett_feed(body.subscription_url)
+                providers.save_bennett_feed(body.subscription_url, session=session)
             except ProviderError as error:
                 raise HTTPException(422, str(error)) from None
-            background.add_task(providers.sync, provider)
             return {"url": None}
         if provider == "camu" and not cfg.camu_file:
             raise HTTPException(503, CAMU_DISABLED_MESSAGE)
-        if not providers.available(provider):
+        if not (providers.oauth_available(provider) if provider == "microsoft" else providers.available(provider)):
             raise HTTPException(503, "This account connection hasn't been set up on this device yet.")
         if provider in ("bennett", "camu"):
             connection = store.connection(provider)
@@ -439,7 +486,7 @@ def create_app(config=None, transport=None):
     @app.get("/api/connections/{provider}/callback")
     def callback(provider: Provider, background: BackgroundTasks, state: str = "", code: str = "",
                  error: str = "", session: str = Depends(require)):
-        if provider in ("bennett", "camu") or not providers.available(provider) or len(state) > 100:
+        if provider in ("bennett", "camu") or not providers.oauth_available(provider) or len(state) > 100:
             raise HTTPException(400, "Invalid provider callback")
         onboarding = state.startswith("welcome.")
 
@@ -455,11 +502,18 @@ def create_app(config=None, transport=None):
         if error or not code or len(code) > 4096:
             return return_to_workspace("declined")
         try:
-            providers.complete(provider, code, stored["verifier"])
+            providers.complete(provider, code, stored["verifier"], session=session)
         except ProviderError:
             return return_to_workspace("failed")
         background.add_task(providers.sync, provider)
         return return_to_workspace("connected")
+
+    @app.get("/api/outlook/callback")
+    def legacy_microsoft_callback(background: BackgroundTasks, state: str = "", code: str = "",
+                                  error: str = "", session: str = Depends(require)):
+        if not cfg.microsoft_public_client or cfg.microsoft_callback_path != "/api/outlook/callback":
+            raise HTTPException(400, "Invalid provider callback")
+        return callback("microsoft", background, state, code, error, session)
 
     @app.get("/api/sync/status", dependencies=secure)
     def sync_status():

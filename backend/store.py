@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -32,7 +33,8 @@ CREATE TABLE IF NOT EXISTS oauth_states (
 CREATE TABLE IF NOT EXISTS sync_state (
   provider TEXT PRIMARY KEY, state TEXT NOT NULL, error TEXT,
   last_started TEXT, last_finished TEXT, last_success TEXT,
-  imported INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0
+  imported INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0,
+  attempt_id TEXT
 );
 """
 
@@ -40,6 +42,40 @@ CREATE TABLE IF NOT EXISTS sync_state (
 class Store:
     def __init__(self, path):
         self.path = path
+
+    @contextmanager
+    def workspace_lock(self):
+        """Only one running Daymark server may own a workspace."""
+        self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        resolved = self.path.resolve()
+        lock_path = resolved.with_name(resolved.name + ".lock")
+        with lock_path.open("a+b") as handle:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0, os.SEEK_END)
+                if handle.tell() == 0:
+                    handle.write(b"0")
+                    handle.flush()
+                handle.seek(0)
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                except OSError as error:
+                    raise RuntimeError("Another Daymark server already owns this workspace.") from error
+                try:
+                    yield
+                finally:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError as error:
+                    raise RuntimeError("Another Daymark server already owns this workspace.") from error
+                try:
+                    yield
+                finally:
+                    fcntl.flock(handle, fcntl.LOCK_UN)
 
     @contextmanager
     def tx(self):
@@ -72,6 +108,8 @@ class Store:
         for name in ("imported", "updated"):
             if name not in columns:
                 conn.execute(f"ALTER TABLE sync_state ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
+        if "attempt_id" not in columns:
+            conn.execute("ALTER TABLE sync_state ADD COLUMN attempt_id TEXT")
         conn.commit()
 
     def snapshot(self, with_connections=False):
@@ -98,6 +136,37 @@ class Store:
             "dismissed": [dict(row) for row in dismissed],
             "revision": revision,
         }
+
+    def backup(self):
+        """Export workspace data and record identities, excluding access credentials."""
+        with self.tx() as conn:
+            conn.execute("BEGIN")
+            snapshot = self.read_snapshot(conn)
+            rows = conn.execute("SELECT * FROM records ORDER BY modified, id").fetchall()
+            return {
+                "version": 1, "preferences": snapshot["preferences"], "dismissed": snapshot["dismissed"],
+                "records": [{**self.unpack(row), "external_id": row["external_id"], "modified": row["modified"]}
+                            for row in rows],
+            }
+
+    def restore_backup(self, backup, *, session):
+        with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if not self.session_active(conn, session) or conn.execute("SELECT 1 FROM records LIMIT 1").fetchone() or (
+                    conn.execute("SELECT 1 FROM connections LIMIT 1").fetchone()
+                    or conn.execute("SELECT 1 FROM sync_state WHERE state='running' LIMIT 1").fetchone()):
+                return False
+            conn.execute("DELETE FROM dismissed")
+            conn.execute("DELETE FROM sync_state")
+            conn.execute("INSERT OR REPLACE INTO preferences VALUES (1, ?)", (backup.preferences.model_dump_json(),))
+            conn.executemany("INSERT INTO records VALUES (?, ?, ?, ?, ?)", [
+                (row.id, row.source, row.external_id,
+                 Record.model_validate(row.model_dump(exclude={"id", "source", "external_id", "modified"})).model_dump_json(),
+                 row.modified) for row in backup.records
+            ])
+            conn.executemany("INSERT INTO dismissed VALUES (?, ?, ?)",
+                             [(row.id, row.mate, row.expected) for row in backup.dismissed])
+        return True
 
     def add_plan(self, revision, blocks):
         with self.tx() as conn:
@@ -186,7 +255,39 @@ class Store:
                 # Empty entries means the feed provided nothing; clear all.
                 conn.execute("DELETE FROM records WHERE source=?", (source,))
 
-    def import_week(self, week, entries, *, attempt=None, previous_token=None, new_token=None):
+    @staticmethod
+    def import_changes(conn, source, entries, mode):
+        existing = {row["external_id"]: row["payload"] for row in conn.execute(
+            "SELECT external_id, payload FROM records WHERE source=?", (source,))}
+        changed = {key: record for key, record in entries.items()
+                   if existing.get(key) != record.model_dump_json()}
+        removed = [key for key in existing if key not in entries] if mode == "replace" else []
+        counts = {"imported": sum(key not in existing for key in changed),
+                  "updated": sum(key in existing for key in changed),
+                  "removed": len(removed), "unchanged": len(entries) - len(changed)}
+        preferences = conn.execute("SELECT payload FROM preferences WHERE id=1").fetchone()
+        revision = digest(json.dumps([source, mode, sorted(existing.items()),
+                                      sorted((key, record.model_dump_json()) for key, record in entries.items()),
+                                      preferences[0] if preferences else ""]))
+        return revision, changed, removed, counts
+
+    def import_file(self, source, entries, mode, *, preview=False, revision=None, session=None):
+        """Preview or commit a user import. Replacement must be explicitly confirmed."""
+        with self.tx() as conn:
+            conn.execute("BEGIN" if preview else "BEGIN IMMEDIATE")
+            if session is not None and not self.session_active(conn, session):
+                return None
+            current, changed, removed, counts = self.import_changes(conn, source, entries, mode)
+            if preview:
+                return {**counts, "revision": current}
+            if (revision is not None and revision != current) or (mode == "replace" and revision is None):
+                return None
+            conn.executemany("DELETE FROM records WHERE source=? AND external_id=?",
+                             [(source, key) for key in removed])
+            self.upsert(conn, source, changed)
+            return {**counts, "revision": current}
+
+    def import_week(self, week, entries, *, attempt=None, previous_token=None, new_token=None, session=None):
         """Reconcile by local start date, retaining IDs across shifted portal views."""
         if previous_token is not None and new_token is None:
             raise ValueError("A refreshed connection token is required.")
@@ -202,6 +303,8 @@ class Store:
         imported = updated = unchanged = 0
         with self.tx() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if session is not None and not self.session_active(conn, session):
+                return None
             if attempt is not None and not self.active_attempt(conn, "camu", attempt):
                 return None
             if new_token is not None:
@@ -262,35 +365,46 @@ class Store:
             row = conn.execute("SELECT * FROM connections WHERE provider=?", (provider,)).fetchone()
             return dict(row) if row else None
 
-    def connect(self, provider, token, keep_records=False):
+    def connect(self, provider, token, keep_records=False, *, session=None):
         with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if session is not None and not self.session_active(conn, session):
+                return False
             conn.execute("INSERT OR REPLACE INTO connections VALUES (?, ?, NULL, NULL)", (provider, token))
             conn.execute("DELETE FROM sync_state WHERE provider=?", (provider,))
             if not keep_records:
                 for source in provider_sources(provider):
                     conn.execute("DELETE FROM records WHERE source=?", (source,))
+        return True
 
-    def install_bennett(self, previous, token, events, synced, *, attempt=None):
+    def install_bennett(self, previous, token, events, synced, *, attempt=None, session=None):
+        return self.install_provider_snapshot("bennett", previous, token, {"bennett-feed": events}, synced,
+                                              attempt=attempt, session=session)
+
+    def install_provider_snapshot(self, provider, previous, token, feeds, synced, *, attempt=None, session=None):
         imported = updated = 0
         with self.tx() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            if attempt is not None and not self.active_attempt(conn, "bennett", attempt):
+            if session is not None and not self.session_active(conn, session):
                 return None
-            row = conn.execute("SELECT token FROM connections WHERE provider='bennett'").fetchone()
+            if attempt is not None and not self.active_attempt(conn, provider, attempt):
+                return None
+            row = conn.execute("SELECT token FROM connections WHERE provider=?", (provider,)).fetchone()
             if (row[0] if row else None) != previous:
                 return None
-            existing = {row["external_id"]: row["payload"] for row in conn.execute(
-                "SELECT external_id, payload FROM records WHERE source='bennett-feed'")}
-            for key, record in events.items():
-                if key not in existing:
-                    imported += 1
-                elif existing[key] != record.model_dump_json():
-                    updated += 1
-            conn.execute("INSERT OR REPLACE INTO connections VALUES ('bennett', ?, ?, NULL)", (token, synced))
-            conn.executemany("DELETE FROM records WHERE source='bennett-feed' AND external_id=?",
-                             [(key,) for key in existing if key not in events])
-            self.upsert(conn, "bennett-feed", events)
-            self.write_sync(conn, "bennett", "success", imported=imported, updated=updated)
+            for source, events in feeds.items():
+                existing = {row["external_id"]: row["payload"] for row in conn.execute(
+                    "SELECT external_id, payload FROM records WHERE source=?", (source,))}
+                for key, record in events.items():
+                    if key not in existing:
+                        imported += 1
+                    elif existing[key] != record.model_dump_json():
+                        updated += 1
+                conn.executemany("DELETE FROM records WHERE source=? AND external_id=?",
+                                 [(source, key) for key in existing if key not in events])
+                self.upsert(conn, source, events)
+            conn.execute("INSERT OR REPLACE INTO connections VALUES (?, ?, ?, NULL)", (provider, token, synced))
+            self.write_sync(conn, provider, "success", imported=imported, updated=updated)
         return {"imported": imported, "updated": updated}
 
     def disconnect(self, provider):
@@ -311,8 +425,12 @@ class Store:
             conn.execute("DELETE FROM records")
             conn.execute("DELETE FROM connections")
             conn.execute("DELETE FROM sync_state")
+            conn.execute("DELETE FROM dismissed")
+            conn.execute("DELETE FROM preferences")
+            conn.execute("DELETE FROM oauth_states")
+            conn.execute("DELETE FROM sessions")
 
-    def finish_sync(self, provider, old_token, token, feeds, synced, error=None, state=None):
+    def finish_sync(self, provider, old_token, token, feeds, synced, error=None, state=None, *, attempt=None):
         """Commit refreshed data, counts and final status in one transaction.
 
         The whole result is published only if the connection is still the one the sync
@@ -320,8 +438,12 @@ class Store:
         transaction, so a disconnect or reconnect cannot be followed by a stale status.
         """
         imported = updated = 0
+        if state is not None and attempt is None:
+            raise ValueError("A sync attempt is required to publish refresh status.")
         with self.tx() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if attempt is not None and not self.active_attempt(conn, provider, attempt):
+                return None
             result = conn.execute("""
               UPDATE connections SET token=?, synced=COALESCE(?, synced), error=?
               WHERE provider=? AND token=?
@@ -351,8 +473,12 @@ class Store:
 
     def valid_session(self, token):
         with self.tx() as conn:
-            return bool(conn.execute("SELECT 1 FROM sessions WHERE digest=? AND expires>?",
-                                     (digest(token), int(time.time()))).fetchone())
+            return self.session_active(conn, token)
+
+    @staticmethod
+    def session_active(conn, token):
+        return bool(conn.execute("SELECT 1 FROM sessions WHERE digest=? AND expires>?",
+                                 (digest(token), int(time.time()))).fetchone())
 
     def revoke_session(self, token):
         with self.tx() as conn:
@@ -377,7 +503,7 @@ class Store:
         """Mark any run left in 'running' by a previous process as interrupted."""
         with self.tx() as conn:
             conn.execute("""
-              UPDATE sync_state SET state='error', error=?, last_finished=?
+              UPDATE sync_state SET state='error', error=?, last_finished=?, attempt_id=NULL
               WHERE state='running'
             """, ("The previous refresh was interrupted; it will retry.", datetime.now(timezone.utc).isoformat()))
 
@@ -393,22 +519,27 @@ class Store:
             states = {row["provider"]: dict(row) for row in conn.execute("SELECT * FROM sync_state")}
         return connected, states
 
-    def begin_sync(self, provider, *, expected_token=None):
+    def begin_sync(self, provider, *, expected_token=None, session=None):
         """Claim a provider before starting browser, batch or scheduled work."""
         with self.tx() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if session is not None and not self.session_active(conn, session):
+                return None
             if expected_token is not None and not conn.execute(
                 "SELECT 1 FROM connections WHERE provider=? AND token=?", (provider, expected_token)
             ).fetchone():
                 return None
             if conn.execute("SELECT 1 FROM sync_state WHERE provider=? AND state='running'", (provider,)).fetchone():
                 return None
-            return self.write_sync(conn, provider, "running")
+            attempt = uuid4().hex
+            self.write_sync(conn, provider, "running")
+            conn.execute("UPDATE sync_state SET attempt_id=? WHERE provider=?", (attempt, provider))
+            return attempt
 
     @staticmethod
-    def active_attempt(conn, provider, started):
-        return conn.execute("SELECT 1 FROM sync_state WHERE provider=? AND state='running' AND last_started=?",
-                            (provider, started)).fetchone() is not None
+    def active_attempt(conn, provider, attempt):
+        return conn.execute("SELECT 1 FROM sync_state WHERE provider=? AND state='running' AND attempt_id=?",
+                            (provider, attempt)).fetchone() is not None
 
     def sync_attempt_active(self, provider, attempt, expected_token):
         with self.tx() as conn:
@@ -447,7 +578,8 @@ class Store:
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(provider) DO UPDATE SET state=excluded.state, error=excluded.error,
             last_started=excluded.last_started, last_finished=excluded.last_finished,
-            last_success=excluded.last_success, imported=excluded.imported, updated=excluded.updated
+            last_success=excluded.last_success, imported=excluded.imported, updated=excluded.updated,
+            attempt_id=NULL
         """, (provider, state, error, started, finished, success, count_imported, count_updated))
         return now
 

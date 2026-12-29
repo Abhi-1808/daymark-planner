@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 from collections import deque
@@ -24,6 +25,8 @@ from .connectors.camo import (
     request_otp,
     verify_otp,
 )
+from .connectors.outlook_desktop import DesktopOutlookError, classic_outlook_installed, desktop_request
+from .connectors.outlook_desktop_worker import bennett_address
 from .models import Record
 from .transfer import bounds, identity, parse_csv, parse_ics, text_value
 
@@ -118,13 +121,32 @@ class Providers:
         self.key_path = db.with_name(f"{db.name}.token-key")
 
     def initialize(self):
-        if self.cipher is None and (self.config.google_desktop or self.key_path.is_file()):
+        if self.cipher is None and (
+            self.config.google_desktop or self.config.microsoft_public_client or self.key_path.is_file()
+        ):
             self.cipher = Fernet(local_token_key(self.key_path))
 
-    def save_bennett_feed(self, url):
+    def save_bennett_feed(self, url, *, session=None):
         validate_bennett_url(url)
         with self.locks["bennett"]:
-            self.store.connect("bennett", self.seal_feed(url), keep_records=True)
+            previous = self.store.connection("bennett")
+            attempt = self.store.begin_sync("bennett", session=session)
+            if attempt is None:
+                raise ProviderError("A Bennett refresh is already running. Try again shortly.")
+            try:
+                events = self.verify_bennett(url)
+                counts = self.store.install_bennett(
+                    previous["token"] if previous else None, self.seal_feed(url), events,
+                    datetime.now(timezone.utc).isoformat(), attempt=attempt, session=session,
+                )
+                if counts is None:
+                    raise ProviderError("The Bennett connection changed. Try again.")
+            except ProviderError as error:
+                self.store.mark_sync("bennett", "error", str(error), attempt=attempt)
+                raise
+            except Exception:
+                self.store.mark_sync("bennett", "error", "The Bennett connection could not be saved.", attempt=attempt)
+                raise
 
     def seal_feed(self, url):
         if self.cipher is None:
@@ -229,8 +251,101 @@ class Providers:
             return True
         if provider == "camu":
             return bool(self.config.camu_file)
+        if provider == "microsoft" and self.microsoft_mode() == "desktop":
+            return not self.config.secure and bool(self.cipher)
+        return self.oauth_available(provider)
+
+    def oauth_available(self, provider):
         args = self.oauth_config(provider)
-        return bool(self.cipher and args["client_id"] and args["client_secret"])
+        client_auth_available = bool(args["client_secret"])
+        if provider == "microsoft":
+            client_auth_available = client_auth_available or self.config.microsoft_public_client
+        return bool(self.cipher and args["client_id"] and client_auth_available)
+
+    def microsoft_mode(self):
+        connection = self.store.connection("microsoft")
+        return "desktop" if connection and connection["token"].startswith("desktop:") else "graph"
+
+    def desktop_outlook_status(self):
+        local = not self.config.secure and sys.platform == "win32"
+        return {"supported": local, "installed": local and classic_outlook_installed()}
+
+    def desktop_outlook_payload(self, token):
+        try:
+            payload = json.loads(self.cipher.decrypt(token.removeprefix("desktop:").encode()))
+            if not bennett_address(payload.get("account")):
+                raise ValueError()
+            return payload
+        except (InvalidToken, ValueError, AttributeError, TypeError):
+            raise ProviderError("Reconnect Classic Outlook to restore its selected account.", needs_sign_in=True) from None
+
+    def desktop_outlook_snapshot(self, zone, requested=""):
+        start, end = bounds(zone)
+        try:
+            snapshot = desktop_request("read", account=requested, start=start.isoformat(), end=end.isoformat())
+        except DesktopOutlookError as error:
+            raise ProviderError(str(error)) from None
+        account = bennett_address(snapshot.get("account"))
+        events, tasks = snapshot.get("events"), snapshot.get("tasks")
+        if not account or (requested and account != requested) or not isinstance(events, list) or (
+                tasks is not None and not isinstance(tasks, list)):
+            raise ProviderError("Classic Outlook returned an incomplete or different account snapshot.")
+        feeds = {"outlook": {}}
+        for event in events:
+            if not isinstance(event, dict) or not event.get("id"):
+                raise ProviderError("Classic Outlook returned an appointment without an identifier.")
+            if event.get("isCancelled"):
+                continue
+            first, last = (event["localStart"], event["localEnd"]) if event.get("isAllDay") else (
+                event["start"]["dateTime"], event["end"]["dateTime"])
+            feeds["outlook"][identity("classic", account, event["id"])] = event_record(
+                event.get("subject"), first, last, (event.get("location") or {}).get("displayName"),
+                event.get("showAs") != "free",
+            )
+        if tasks is not None:
+            feeds["outlook-tasks"] = {}
+            for task in tasks:
+                if not isinstance(task, dict) or not task.get("id"):
+                    raise ProviderError("Classic Outlook returned a task without an identifier.")
+                feeds["outlook-tasks"][identity("classic", account, task["id"])] = Record(
+                    kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
+                    due=task.get("due"), done=bool(task.get("done")),
+                )
+        return feeds, {"account": account, "tasks": tasks is not None, "offline": bool(snapshot.get("offline"))}
+
+    def connect_desktop_outlook(self, account="", *, session=None):
+        requested = bennett_address(account) if account else ""
+        if account and not requested:
+            raise ProviderError("Choose a Bennett email address.")
+        with self.locks["microsoft"]:
+            previous = self.store.connection("microsoft")
+            attempt = self.store.begin_sync("microsoft", session=session)
+            if attempt is None:
+                raise ProviderError("An Outlook import is already running. Try again shortly.")
+            try:
+                zone = ZoneInfo(self.store.read_preferences()["timezone"])
+                feeds, payload = self.desktop_outlook_snapshot(zone, requested)
+                feeds.setdefault("outlook-tasks", {})
+                if self.cipher is None:
+                    self.cipher = Fernet(local_token_key(self.key_path))
+                counts = self.store.install_provider_snapshot(
+                    "microsoft", previous["token"] if previous else None,
+                    "desktop:" + self.seal(payload), feeds, datetime.now(timezone.utc).isoformat(),
+                    attempt=attempt, session=session,
+                )
+                if counts is None:
+                    raise ProviderError("The Outlook connection changed during import. Try again.")
+            except ProviderError as error:
+                self.store.mark_sync("microsoft", "error", str(error), attempt=attempt)
+                raise
+            except (ValueError, TypeError, KeyError, OSError):
+                message = "Classic Outlook returned an incomplete snapshot. Your previous data is still available."
+                self.store.mark_sync("microsoft", "error", message, attempt=attempt)
+                raise ProviderError(message) from None
+            except Exception:
+                self.store.mark_sync("microsoft", "error", "Classic Outlook could not be connected.", attempt=attempt)
+                raise
+        return counts
 
     def oauth_config(self, provider):
         if provider == "google":
@@ -242,14 +357,17 @@ class Providers:
                 "scope": "openid https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/tasks.readonly",
             }
         mail_scope = " https://graph.microsoft.com/Mail.ReadBasic" if self.config.microsoft_mail else ""
+        calendar_scope = "Calendars.Read.Shared" if self.config.microsoft_shared_calendars else "Calendars.ReadBasic"
         authority = f"https://login.microsoftonline.com/{self.config.microsoft_tenant}/oauth2/v2.0"
         return {
             "authorize": f"{authority}/authorize", "token": f"{authority}/token",
             "client_id": self.config.microsoft_id, "client_secret": self.config.microsoft_secret,
-            "scope": f"offline_access https://graph.microsoft.com/Calendars.ReadBasic https://graph.microsoft.com/Tasks.Read{mail_scope}",
+            "scope": f"offline_access https://graph.microsoft.com/{calendar_scope} https://graph.microsoft.com/Tasks.Read{mail_scope}",
         }
 
     def callback(self, provider):
+        if provider == "microsoft" and self.config.microsoft_public_client:
+            return f"{self.config.origin}{self.config.microsoft_callback_path}"
         return f"{self.config.origin}/api/connections/{provider}/callback"
 
     def authorization(self, provider, state, verifier):
@@ -262,6 +380,8 @@ class Providers:
         }
         if provider == "google":
             params.update(access_type="offline", prompt="select_account consent")
+        elif provider == "microsoft":
+            params["prompt"] = "select_account"
         return settings["authorize"] + "?" + urlencode(params)
 
     def seal(self, token):
@@ -270,10 +390,11 @@ class Providers:
     def token(self, provider, **params):
         settings = self.oauth_config(provider)
         try:
+            data = {"client_id": settings["client_id"], **params}
+            if settings["client_secret"]:
+                data["client_secret"] = settings["client_secret"]
             with self.client() as client:
-                response = client.post(settings["token"], data={
-                    "client_id": settings["client_id"], "client_secret": settings["client_secret"], **params,
-                })
+                response = client.post(settings["token"], data=data)
                 response.raise_for_status()
                 token = response.json()
             if not token.get("access_token"):
@@ -286,30 +407,37 @@ class Providers:
                 needs_sign_in=is_auth_failure(error),
             ) from error
 
-    def complete(self, provider, code, verifier):
+    def complete(self, provider, code, verifier, *, session=None):
         token = self.token(provider, grant_type="authorization_code", code=code,
                            code_verifier=verifier, redirect_uri=self.callback(provider))
         if not token.get("refresh_token"):
             raise ProviderError("Provider did not issue a refresh token. Allow offline access and reconnect.")
         token.setdefault("scope", self.oauth_config(provider)["scope"])
-        keep_records = False
-        if provider == "google":
-            if not any(self.google_access(token).values()):
-                raise ProviderError(
-                    "Allow access to events or tasks to import from Google.")
-            token["google_sub"] = self.google_subject(token)
-            previous = self.store.connection(provider)
-            if previous:
-                try:
-                    old_token = json.loads(
-                        self.cipher.decrypt(previous["token"].encode()))
-                except (InvalidToken, ValueError, TypeError, AttributeError):
-                    old_token = {}
-                keep_records = (
-                    isinstance(old_token, dict)
-                    and old_token.get("google_sub") == token["google_sub"]
-                )
-        self.store.connect(provider, self.seal(token), keep_records=keep_records)
+        with self.locks[provider]:
+            keep_records = False
+            if provider == "google":
+                access = self.google_access(token)
+                if not (access["calendar"] or access["tasks"]):
+                    raise ProviderError(
+                        "Allow access to events or tasks to import from Google.")
+                token["google_sub"] = self.google_subject(token)
+                previous = self.store.connection(provider)
+                if previous:
+                    try:
+                        old_token = json.loads(
+                            self.cipher.decrypt(previous["token"].encode()))
+                    except (InvalidToken, ValueError, TypeError, AttributeError):
+                        old_token = {}
+                    keep_records = (
+                        isinstance(old_token, dict)
+                        and old_token.get("google_sub") == token["google_sub"]
+                    )
+            elif provider == "microsoft":
+                access = self.microsoft_access(token)
+                if not (access["calendar"] or access["tasks"]):
+                    raise ProviderError("Allow access to Outlook Calendar or Microsoft To Do and reconnect.")
+            if not self.store.connect(provider, self.seal(token), keep_records=keep_records, session=session):
+                raise ProviderError("This Daymark sign-in ended. Reconnect the account.")
 
     def google_subject(self, token):
         try:
@@ -355,6 +483,44 @@ class Providers:
             missing.append("Tasks")
         return f"Reconnect Google to include {' and '.join(missing)}." if missing else None
 
+    def microsoft_access(self, token):
+        scopes = {scope.removeprefix("https://graph.microsoft.com/") for scope in
+                  unquote(token.get("scope", self.oauth_config("microsoft")["scope"])).lower().split()}
+        shared = bool(scopes & {"calendars.read.shared", "calendars.readwrite.shared"})
+        return {
+            "calendar": shared or bool(scopes & {"calendars.readbasic", "calendars.read", "calendars.readwrite"}),
+            "shared": shared,
+            "tasks": bool(scopes & {"tasks.read", "tasks.readwrite"}),
+            "mail": bool(scopes & {"mail.readbasic", "mail.read", "mail.readwrite"}),
+        }
+
+    def microsoft_connection_access(self):
+        connection = self.store.connection("microsoft")
+        if not connection or not self.cipher:
+            return None
+        try:
+            if connection["token"].startswith("desktop:"):
+                payload = self.desktop_outlook_payload(connection["token"])
+                return {"calendar": True, "tasks": bool(payload.get("tasks")), "shared": False,
+                        "mail": self.config.microsoft_mail}
+            return self.microsoft_access(json.loads(self.cipher.decrypt(connection["token"].encode())))
+        except (ProviderError, InvalidToken, ValueError, TypeError, AttributeError):
+            return None
+
+    def microsoft_notice(self, access):
+        if not access:
+            return "Reconnect Microsoft to restore access."
+        if self.microsoft_mode() == "desktop":
+            return ("Reading the selected Classic Outlook profile. Keep Classic Outlook open for updates."
+                    if access["tasks"] else "Classic Outlook Calendar is connected. Its local Tasks folder is unavailable.")
+        missing = [label for key, label in (("calendar", "Outlook Calendar"), ("tasks", "Microsoft To Do"))
+                   if not access[key]]
+        if self.config.microsoft_shared_calendars and not access["shared"]:
+            missing.append("shared calendars")
+        if self.config.microsoft_mail and not access["mail"]:
+            missing.append("email headers")
+        return f"Reconnect Microsoft to include {' and '.join(missing)}." if missing else None
+
     def client(self, **kwargs):
         return httpx.Client(follow_redirects=False, timeout=18, trust_env=False, transport=self.transport, **kwargs)
 
@@ -380,9 +546,23 @@ class Providers:
             if not connection:
                 raise ProviderError("Connect Outlook first.")
             encrypted = connection["token"]
+            if encrypted.startswith("desktop:"):
+                account = self.desktop_outlook_payload(encrypted)["account"]
+                try:
+                    snapshot = desktop_request("mail", account=account,
+                                               mail_from=(datetime.now(timezone.utc) - timedelta(days=30)).isoformat())
+                except DesktopOutlookError as error:
+                    raise ProviderError(str(error)) from None
+                if snapshot.get("account") != account or not isinstance(snapshot.get("messages"), list):
+                    raise ProviderError("Classic Outlook returned incomplete email headers.")
+                return [{"id": item["id"], "subject": text_value(item.get("subject"), 200),
+                         "sender": text_value((item.get("from") or {}).get("emailAddress", {}).get("name"), 200),
+                         "received": item.get("receivedDateTime")} for item in snapshot["messages"]]
             token, updated = self.access_token(provider, encrypted)
             if updated != encrypted:
                 self.store.finish_sync(provider, encrypted, updated, {}, None, connection["error"])
+            if not self.microsoft_access(token)["mail"]:
+                raise ProviderError("Reconnect Microsoft and approve email header access.")
             with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
                 response = client.get("https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages", params={
                     "$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc",
@@ -445,15 +625,16 @@ class Providers:
                             "Automatic MyCamu refresh is disabled pending a supported integration. "
                             "Import an authorized ICS or CSV file instead."
                         )
+                elif provider == "microsoft" and encrypted.startswith("desktop:"):
+                    payload = self.desktop_outlook_payload(encrypted)
+                    feeds, refreshed = self.desktop_outlook_snapshot(zone, payload["account"])
+                    updated_token = "desktop:" + self.seal(refreshed)
                 else:
                     token, updated_token = self.access_token(provider, encrypted)
                     try:
                         with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
-                            feeds = self.google(client, zone, self.google_access(token)) if provider == "google" else self.microsoft(client, zone)
-                            if provider == "microsoft":
-                                scopes = unquote(token.get("scope") or "").lower().split()
-                                if any(scope.removeprefix("https://graph.microsoft.com/") in ("tasks.read", "tasks.readwrite") for scope in scopes):
-                                    feeds["outlook-tasks"] = self.microsoft_tasks(client)
+                            feeds = (self.google(client, zone, self.google_access(token)) if provider == "google"
+                                     else self.microsoft_feeds(client, zone, self.microsoft_access(token)))
                     except httpx.HTTPStatusError as error:
                         # A data endpoint rejected the token (revoked or rotated early).
                         # Renew once; provider errors here are classified by the caller.
@@ -468,11 +649,8 @@ class Providers:
                             renewed.setdefault("google_sub", token["google_sub"])
                         updated_token = self.seal(renewed)
                         with self.client(headers={"Authorization": f"Bearer {renewed['access_token']}"}) as client:
-                            feeds = self.google(client, zone, self.google_access(renewed)) if provider == "google" else self.microsoft(client, zone)
-                            if provider == "microsoft":
-                                scopes = unquote(renewed.get("scope") or "").lower().split()
-                                if any(scope.removeprefix("https://graph.microsoft.com/") in ("tasks.read", "tasks.readwrite") for scope in scopes):
-                                    feeds["outlook-tasks"] = self.microsoft_tasks(client)
+                            feeds = (self.google(client, zone, self.google_access(renewed)) if provider == "google"
+                                     else self.microsoft_feeds(client, zone, self.microsoft_access(renewed)))
             except ProviderError as error:
                 safe_error = str(error)
                 needs_sign_in = bool(getattr(error, "needs_sign_in", False))
@@ -492,7 +670,7 @@ class Providers:
             state = "success" if not safe_error else ("needs_sign_in" if needs_sign_in else "error")
             try:
                 self.store.finish_sync(provider, encrypted, updated_token, feeds if not safe_error else {},
-                                       now if not safe_error else None, safe_error, state=state)
+                                       now if not safe_error else None, safe_error, state=state, attempt=attempt)
             except Exception:
                 self.store.mark_sync(provider, "error", "The refresh could not be saved.", attempt=attempt)
                 raise
@@ -500,7 +678,15 @@ class Providers:
     def bennett_events(self, zone, url):
         validate_bennett_url(url)
         with self.client() as client, client.stream("GET", url) as response:
+            if response.status_code in (401, 403):
+                raise ProviderError("Bennett rejected the calendar subscription. Sign in to Bennett again.", needs_sign_in=True)
+            if response.is_redirect:
+                target = urlsplit(response.headers.get("location", ""))
+                if (not target.netloc or (target.scheme, target.netloc) == ("https", "lms.bennett.edu.in")) and target.path.startswith("/login/"):
+                    raise ProviderError("Bennett needs a new calendar subscription. Sign in to Bennett again.", needs_sign_in=True)
             response.raise_for_status()
+            if "text/html" in response.headers.get("content-type", "").lower():
+                raise ProviderError("Bennett returned a web page instead of a calendar. Refresh or reconnect Bennett.")
             payload = bytearray()
             for chunk in response.iter_bytes():
                 payload.extend(chunk)
@@ -509,19 +695,30 @@ class Providers:
         return parse_ics(bytes(payload), zone, "bennett-lms")
 
     @staticmethod
-    def pages(client, url, params=None, item_key="items"):
+    def pages(client, url, params=None, item_key="items", expected_kind=None):
         host = urlsplit(url).netloc
+        seen = set()
         for _ in range(100):
             response = client.get(url, params=params)
             response.raise_for_status()
             payload = response.json()
-            yield from payload.get(item_key, ())
+            if str(response.request.url) in seen:
+                raise ProviderError("Provider repeated a page. Your previous data is still available.")
+            seen.add(str(response.request.url))
+            if (not isinstance(payload, dict) or "error" in payload
+                    or (expected_kind is not None and "kind" in payload and payload["kind"] != expected_kind)
+                    or (item_key not in payload and (expected_kind is None or payload.get("kind") != expected_kind))
+                    or not isinstance(payload.get(item_key, []), list)):
+                raise ProviderError("Provider returned an incomplete list. Your previous data is still available.")
+            yield from payload.get(item_key, [])
             if payload.get("@odata.nextLink"):
                 url, params = payload["@odata.nextLink"], None
                 target = urlsplit(url)
                 if target.scheme != "https" or target.netloc != host:
                     raise ProviderError("Provider returned an invalid pagination URL.")
             elif payload.get("nextPageToken"):
+                if not isinstance(payload["nextPageToken"], str):
+                    raise ProviderError("Provider returned an invalid pagination cursor.")
                 params = {**(params or {}), "pageToken": payload["nextPageToken"]}
             else:
                 return
@@ -529,7 +726,7 @@ class Providers:
 
     def google(self, client, zone, access):
         if not access["calendar"] and not access["tasks"]:
-            raise ProviderError("Reconnect Google and allow access to events or tasks.")
+            raise ProviderError("Reconnect Google and allow access to events or tasks.", needs_sign_in=True)
         # Publish both sources together so a changed account never inherits old rows.
         return {
             "google-calendar": self.google_events(client, zone, access["list"]) if access["calendar"] else {},
@@ -539,7 +736,8 @@ class Providers:
     def google_events(self, client, zone, list_calendars):
         start, end = bounds(zone)
         api = "https://www.googleapis.com/calendar/v3"
-        calendars = (self.pages(client, f"{api}/users/me/calendarList", {"minAccessRole": "reader"})
+        calendars = (self.pages(client, f"{api}/users/me/calendarList", {"minAccessRole": "reader"},
+                                expected_kind="calendar#calendarList")
                      if list_calendars else [{"id": "primary"}])
         events = {}
         for calendar in calendars:
@@ -547,7 +745,7 @@ class Providers:
             for event in self.pages(client, f"{api}/calendars/{calendar_id}/events", {
                 "timeMin": start.isoformat(), "timeMax": end.isoformat(),
                 "singleEvents": "true", "maxResults": 2500,
-            }):
+            }, expected_kind="calendar#events"):
                 if event.get("status") == "cancelled":
                     continue
                 first, last = event["start"], event["end"]
@@ -559,13 +757,14 @@ class Providers:
         return events
 
     def google_tasks(self, client):
-        task_lists = self.pages(client, "https://tasks.googleapis.com/tasks/v1/users/@me/lists", {"maxResults": 100})
+        task_lists = self.pages(client, "https://tasks.googleapis.com/tasks/v1/users/@me/lists", {"maxResults": 100},
+                                expected_kind="tasks#taskLists")
         tasks = {}
         for task_list in task_lists:
             list_id = quote(task_list["id"], safe="")
             for task in self.pages(client, f"https://tasks.googleapis.com/tasks/v1/lists/{list_id}/tasks", {
                 "maxResults": 100, "showCompleted": "true", "showHidden": "true",
-            }):
+            }, expected_kind="tasks#tasks"):
                 if task.get("deleted"):
                     continue
                 tasks[identity(list_id, task["id"])] = Record(
@@ -598,6 +797,13 @@ class Providers:
                     event.get("showAs") != "free",
                 )
         return {"outlook": outlook}
+
+    def microsoft_feeds(self, client, zone, access):
+        if not (access["calendar"] or access["tasks"]):
+            raise ProviderError("Reconnect Microsoft and allow Calendar or To Do access.", needs_sign_in=True)
+        feeds = self.microsoft(client, zone) if access["calendar"] else {"outlook": {}}
+        feeds["outlook-tasks"] = self.microsoft_tasks(client) if access["tasks"] else {}
+        return feeds
 
     def microsoft_tasks(self, client):
         base = "https://graph.microsoft.com/v1.0/me/todo/lists"
