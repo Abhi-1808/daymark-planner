@@ -220,7 +220,8 @@ export function App() {
     try {
       const { revision } = await api('/api/workspace/revision')
       if (revision !== lastRevision.current) {
-        lastRevision.current = revision
+        // Advance the token only when refresh() actually succeeds, so a
+        // failed refresh (e.g. transient error) is retried on the next poll.
         await refresh()
       }
     } catch {
