@@ -12,6 +12,8 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 
 Keep `.env` private. Keep the encryption key with any private database backup if you want to restore existing connections. If the key is lost, reconnect the providers with a new key. Desktop installations generate a local key for OAuth and calendar subscriptions. Students sign in through the relevant provider and grant consent. They do not need API keys or OAuth client secrets. A developer reviewing an unconfigured checkout can use the sample workspace and synthetic provider tests.
 
+For a reproducible, hash-locked runtime environment, install from `requirements.lock` instead of `requirements.txt` (`python -m pip install --require-hashes -r requirements.lock`). The lock file pins exact versions with SHA-256 hashes; regenerate it after changing `requirements.txt` with `python -m piptools compile --generate-hashes --strip-extras --output-file requirements.lock requirements.txt`.
+
 ## Google Calendar and Tasks
 
 ### Windows desktop releases
