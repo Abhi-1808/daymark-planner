@@ -52,6 +52,15 @@ to a GitHub issue to be filed from this document.
   record IDs and relationships; provider credentials are excluded.
 - **Offline cache gating** — protected workspaces clear the browser snapshot
   on sign-out and are not persisted to IndexedDB.
+- **Session revocation locks protected tabs** — a poll or focus refresh that
+  receives 401 locks the workspace immediately; a lost connection while
+  holding a protected workspace also locks rather than serving cached private
+  data.
+- **Purge is documented as logical deletion** with a device-handoff procedure
+  (delete the data folder and token key, clear browser site data, revoke
+  provider access).
+- **Reproducible dependency auditing** — `pip-audit` on the hash-locked
+  requirements in CI, `npm audit` for the frontend; commands in docs/testing.md.
 
 ### Connections
 
@@ -70,10 +79,11 @@ to a GitHub issue to be filed from this document.
 
 ### Tests and tooling
 
-- 70 backend tests, 11 frontend tests, browser smoke, production build.
+- 71 backend tests, 11 frontend tests, browser smoke (including protected-tab
+  revocation), production build.
 - Vite upgraded to 7.3.8 (fixes the critical dev-server advisory).
 - CI updated to run the full backend + browser suite on Windows as well as
-  Linux.
+  Linux, plus a Python dependency audit.
 
 ---
 

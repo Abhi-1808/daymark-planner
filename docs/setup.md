@@ -129,6 +129,34 @@ Other supported columns include `minutes`, `priority`, `notes`, `location`, `rep
 
 For a full backup, stop Daymark and securely copy the database and relevant private configuration. CSV is for interchange and does not preserve OAuth sessions, source settings, or the editable status of the originals.
 
+## Clearing data and device handoff
+
+**Clear workspace** (Settings) and `POST /api/logout?purge=true` are **logical
+deletion**: Daymark deletes the rows from its SQLite database and removes
+provider connections, sync state, sessions, OAuth states and preferences, and
+it signs out other sessions. It does not overwrite the freed SQLite pages, so
+deleted records may remain recoverable on disk until the file is reused.
+
+Before handing a device to someone else, or on a shared computer:
+
+1. Sign out and use **Clear workspace** to remove workspace data and
+   connections. This also revokes provider refresh tokens only if you also
+   disconnect the account at the provider; disconnecting in Daymark deletes the
+   local copy.
+2. Stop Daymark, then delete the Daymark data folder (default
+   `%LOCALAPPDATA%\Daymark` on Windows desktop, otherwise `data/` in the
+   checkout) including `daymark.sqlite3`, any `*.sqlite3-wal`/`-shm` files and
+   the `.token-key` file.
+3. Delete browser site data for the Daymark origin, which clears any service
+   worker cache, IndexedDB snapshot and the protected-workspace flag.
+4. Revoke the app's access at each provider (Google account permissions,
+   Microsoft account app permissions) if you no longer want Daymark to hold
+   that authorization.
+
+These steps together remove the local copies; for guaranteed physical erasure
+on a sensitive device, use full-disk encryption and a secure wipe of the
+drive.
+
 ## Offline access and privacy
 
 Unprotected local workspaces can keep a read-only planner snapshot in the browser for offline viewing. Password-protected workspaces do not persist their planner snapshot for offline reopening. Opening the protected planner again requires an authenticated connection to the server. The service worker can still cache app files. Signing out clears any retained planner snapshot. Keep the local database, token key, personal timetable exports, and private subscription links outside commits and issue attachments.

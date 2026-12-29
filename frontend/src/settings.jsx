@@ -206,6 +206,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
         if (purgeText === 'CLEAR' && canEdit && !busy) run('clear-workspace', clearWorkspace)
       }}>
         <p>Remove all local events, tasks, imports, account connections and planning preferences. This signs out other sessions and cannot be undone.</p>
+        <p className="small muted">This is logical deletion: Daymark removes the records from its local database, but the deleted SQLite pages may persist on disk until overwritten. For secure erasure on a shared or returning device, also delete the Daymark data folder (including its database and token key).</p>
         <Field label="Type CLEAR to confirm"><input value={purgeText} autoComplete="off" disabled={!!busy} onChange={event => setPurgeText(event.target.value)} /></Field>
         <ErrorText error={error} />
         <div className="inline wrap"><button type="button" className="button secondary" disabled={!!busy} onClick={() => setPurgeOpen(false)}>Cancel</button>
