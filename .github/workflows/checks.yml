@@ -73,6 +73,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
       - uses: actions/checkout@v6
         with:
           repository: flutter/flutter

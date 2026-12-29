@@ -72,7 +72,7 @@ Regenerate the locks after editing their corresponding input files:
 ```bash
 python -m piptools compile --generate-hashes --strip-extras --output-file requirements.lock requirements.txt
 python -m piptools compile --generate-hashes --strip-extras --output-file requirements-desktop.lock requirements-desktop.txt
-python -m piptools compile --generate-hashes --strip-extras --output-file requirements-dev.lock requirements-dev.txt
+python -m piptools compile --allow-unsafe --generate-hashes --strip-extras --output-file requirements-dev.lock requirements-dev.txt
 ```
 
 ## Reporting a defect
