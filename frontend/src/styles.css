@@ -285,6 +285,22 @@ progress { width: 100%; accent-color: var(--accent); }
 .topic { display: grid; grid-template-columns: minmax(0, 1fr) minmax(70px, 115px) auto; gap: 9px; align-items: end; }
 .topic .icon-button { height: 37px; }
 .settings-grid { margin-bottom: 0; }
+.onboarding-grid, .onboarding-campus-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.onboarding-card { align-content: start; }
+.onboarding-card h2 { font-size: 20px; }
+.onboarding-campus { grid-column: 1 / -1; }
+.onboarding-campus summary { cursor: pointer; font-weight: 700; }
+.onboarding-campus-options { padding-top: 14px; align-items: start; }
+.onboarding-google { background: #fff; color: #1f1f1f; border: 1px solid #747775; padding-inline: 12px; }
+.onboarding-google:hover:not(:disabled) { background: #f2f2f2; }
+.onboarding-google img { object-fit: contain; }
+.import-feedback:empty { display: none; }
+.import-spinner { animation: import-spin 1s linear infinite; }
+@keyframes import-spin { to { transform: rotate(360deg); } }
+@media (max-width: 620px) {
+  .onboarding-grid, .onboarding-campus-options { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .import-spinner { animation: none; } }
 .provider-list { display: grid; }
 .provider { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; gap: 9px; align-items: center; }
 .provider:first-child { padding-top: 2px; }

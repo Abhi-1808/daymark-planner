@@ -1,10 +1,13 @@
 import base64
 import hashlib
 import json
+import os
 import re
 import threading
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote, urlencode, urlsplit
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import quote, unquote, urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from babel.core import get_global
@@ -19,6 +22,32 @@ class ProviderError(Exception):
     pass
 
 
+def validate_bennett_url(value):
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        raise ProviderError("Paste your Bennett LMS calendar export link.") from None
+    if (url.scheme, url.netloc, url.path) != ("https", "lms.bennett.edu.in", "/calendar/export_execute.php") or any(char.isspace() for char in value):
+        raise ProviderError("Paste your Bennett LMS calendar export link.")
+    if not url.query or url.fragment:
+        raise ProviderError("Copy the complete Bennett LMS export link, including the part after the question mark.")
+
+
+def local_token_key(path):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        with TemporaryDirectory(dir=path.parent) as temp:
+            candidate = Path(temp) / "token-key"
+            candidate.touch(mode=0o600)
+            candidate.write_bytes(Fernet.generate_key())
+            try:
+                os.link(candidate, path)
+            except FileExistsError:
+                pass
+        return path.read_bytes()
+
+
 class Providers:
     def __init__(self, config, store, transport=None):
         if not re.fullmatch(r"[A-Za-z0-9.-]+", config.microsoft_tenant):
@@ -30,15 +59,28 @@ class Providers:
         self.transport = transport
         self.bennett_url = config.bennett_url
         if self.bennett_url:
-            url = urlsplit(self.bennett_url)
-            if (url.scheme, url.netloc, url.path) != ("https", "lms.bennett.edu.in", "/calendar/export_execute.php"):
-                raise RuntimeError("DAYMARK_BENNETT_ICS must be the HTTPS calendar export URL from Bennett LMS")
-            if not url.query or url.fragment:
-                raise RuntimeError("DAYMARK_BENNETT_ICS requires the calendar export query")
+            try:
+                validate_bennett_url(self.bennett_url)
+            except ProviderError as error:
+                raise RuntimeError(f"DAYMARK_BENNETT_ICS is invalid. {error}") from error
+        db = config.db
+        self.key_path = db.with_name(f"{db.name}.token-key")
+
+    def initialize(self):
+        if self.cipher is None and (self.config.google_desktop or self.key_path.is_file()):
+            self.cipher = Fernet(local_token_key(self.key_path))
+
+    def save_bennett_feed(self, url):
+        validate_bennett_url(url)
+        with self.locks["bennett"]:
+            if self.cipher is None:
+                self.cipher = Fernet(local_token_key(self.key_path))
+            self.store.connect("bennett", "feed:" + self.seal(url), keep_records=True)
 
     def available(self, provider):
         if provider == "bennett":
-            return bool(self.bennett_url)
+            connection = self.store.connection(provider)
+            return bool(self.bennett_url or (connection and connection["token"].startswith("feed:")))
         if provider == "camu":
             return bool(self.config.camu_file)
         args = self.oauth_config(provider)
@@ -58,7 +100,7 @@ class Providers:
         return {
             "authorize": f"{authority}/authorize", "token": f"{authority}/token",
             "client_id": self.config.microsoft_id, "client_secret": self.config.microsoft_secret,
-            "scope": f"offline_access https://graph.microsoft.com/Calendars.ReadBasic{mail_scope}",
+            "scope": f"offline_access https://graph.microsoft.com/Calendars.ReadBasic https://graph.microsoft.com/Tasks.Read{mail_scope}",
         }
 
     def callback(self, provider):
@@ -73,7 +115,7 @@ class Providers:
             "code_challenge_method": "S256", "code_challenge": challenge,
         }
         if provider == "google":
-            params.update(access_type="offline", prompt="consent")
+            params.update(access_type="offline", prompt="select_account consent")
         return settings["authorize"] + "?" + urlencode(params)
 
     def seal(self, token):
@@ -100,6 +142,8 @@ class Providers:
                            code_verifier=verifier, redirect_uri=self.callback(provider))
         if not token.get("refresh_token"):
             raise ProviderError("Provider did not issue a refresh token. Allow offline access and reconnect.")
+        if provider == "microsoft":
+            token.setdefault("scope", self.oauth_config(provider)["scope"])
         self.store.connect(provider, self.seal(token))
 
     def client(self, **kwargs):
@@ -108,11 +152,13 @@ class Providers:
     def access_token(self, provider, encrypted):
         token = json.loads(self.cipher.decrypt(encrypted.encode()))
         if token["expires_at"] < datetime.now(timezone.utc).timestamp() + 120:
-            refresh = token["refresh_token"]
-            token = self.token(provider, grant_type="refresh_token", refresh_token=refresh)
-            token.setdefault("refresh_token", refresh)
+            previous = token
+            token = self.token(provider, grant_type="refresh_token", refresh_token=previous["refresh_token"])
+            token.setdefault("refresh_token", previous["refresh_token"])
+            if "scope" in previous:
+                token.setdefault("scope", previous["scope"])
             encrypted = self.seal(token)
-        return token["access_token"], encrypted
+        return token, encrypted
 
     def microsoft_mail(self):
         provider = "microsoft"
@@ -123,10 +169,10 @@ class Providers:
             if not connection:
                 raise ProviderError("Connect Outlook first.")
             encrypted = connection["token"]
-            access, updated = self.access_token(provider, encrypted)
+            token, updated = self.access_token(provider, encrypted)
             if updated != encrypted:
                 self.store.finish_sync(provider, encrypted, updated, {}, None, connection["error"])
-            with self.client(headers={"Authorization": f"Bearer {access}"}) as client:
+            with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
                 response = client.get("https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages", params={
                     "$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc",
                 })
@@ -148,7 +194,12 @@ class Providers:
             safe_error = None
             try:
                 if provider == "bennett":
-                    feeds = {"bennett-feed": self.bennett_events(zone)}
+                    url = self.bennett_url
+                    if encrypted.startswith("feed:"):
+                        if self.cipher is None:
+                            raise ProviderError("Add your Bennett export link again to resume syncing.")
+                        url = json.loads(self.cipher.decrypt(encrypted.removeprefix("feed:").encode()))
+                    feeds = {"bennett-feed": self.bennett_events(zone, url)}
                 elif provider == "camu":
                     with self.config.camu_file.open("rb") as timetable:
                         content = timetable.read(2_000_001)
@@ -157,9 +208,13 @@ class Providers:
                     parser = parse_csv if self.config.camu_file.suffix.lower() == ".csv" else parse_ics
                     feeds = {"camu-feed": parser(content, zone, *(("camu",) if parser is parse_ics else ()))}
                 else:
-                    access, updated_token = self.access_token(provider, encrypted)
-                    with self.client(headers={"Authorization": f"Bearer {access}"}) as client:
+                    token, updated_token = self.access_token(provider, encrypted)
+                    with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
                         feeds = self.google(client, zone) if provider == "google" else self.microsoft(client, zone)
+                        if provider == "microsoft":
+                            scopes = unquote(token.get("scope") or "").lower().split()
+                            if any(scope.removeprefix("https://graph.microsoft.com/") in ("tasks.read", "tasks.readwrite") for scope in scopes):
+                                feeds["outlook-tasks"] = self.microsoft_tasks(client)
             except ProviderError as error:
                 safe_error = str(error)
             except (httpx.HTTPError, KeyError, ValueError, InvalidToken, TypeError, AttributeError, OverflowError, OSError):
@@ -168,8 +223,9 @@ class Providers:
             self.store.finish_sync(provider, encrypted, updated_token, feeds if not safe_error else {},
                                    now if not safe_error else None, safe_error)
 
-    def bennett_events(self, zone):
-        with self.client() as client, client.stream("GET", self.bennett_url) as response:
+    def bennett_events(self, zone, url):
+        validate_bennett_url(url)
+        with self.client() as client, client.stream("GET", url) as response:
             response.raise_for_status()
             payload = bytearray()
             for chunk in response.iter_bytes():
@@ -255,6 +311,20 @@ class Providers:
                     event.get("showAs") != "free",
                 )
         return {"outlook": outlook}
+
+    def microsoft_tasks(self, client):
+        base = "https://graph.microsoft.com/v1.0/me/todo/lists"
+        tasks = {}
+        for task_list in self.pages(client, base, item_key="value"):
+            list_id = quote(task_list["id"], safe="")
+            for task in self.pages(client, f"{base}/{list_id}/tasks", {"$top": 100}, item_key="value"):
+                due = (task.get("dueDateTime") or {}).get("dateTime")
+                tasks[identity(list_id, task["id"])] = Record(
+                    kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
+                    notes=text_value((task.get("body") or {}).get("content"), 10000),
+                    due=due[:10] if due else None, done=task.get("status") == "completed",
+                )
+        return tasks
 
 
 def graph_time(value, all_day, original_zone, fallback_zone):

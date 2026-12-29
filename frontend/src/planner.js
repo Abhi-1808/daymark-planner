@@ -8,7 +8,7 @@ export const categories = { class: 'Class', exam: 'Exam', study: 'Study block', 
 export const colors = { teal: 'Cobalt', blue: 'Blue', violet: 'Violet', amber: 'Amber', rose: 'Rose' }
 export const sources = {
   manual: 'Daymark', 'google-calendar': 'Google Calendar', 'google-tasks': 'Google Tasks',
-  outlook: 'Outlook', 'bennett-lms': 'Bennett LMS file', 'bennett-feed': 'Bennett LMS feed', camu: 'MyCamu file', 'camu-feed': 'MyCamu sync file',
+  outlook: 'Outlook', 'outlook-tasks': 'Microsoft To Do', 'bennett-lms': 'Bennett LMS file', 'bennett-feed': 'Bennett LMS feed', camu: 'MyCamu file', 'camu-feed': 'MyCamu sync file',
   csv: 'CSV import', ics: 'Calendar file', demo: 'Sample data',
 }
 export const defaults = {

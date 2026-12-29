@@ -2,17 +2,18 @@ import { useState } from 'react'
 import { CalendarDays, CloudDownload, Database, Download, LogOut, Mail, Plug, RefreshCw, Upload } from 'lucide-react'
 import { api } from './api.js'
 import { remember, setting } from './device.js'
+import { importSummary } from './onboarding.jsx'
 import { dateLabel, dayOf, sources, timeLabel } from './planner.js'
 import { Empty, ErrorText, Field, Modal, SectionTitle, Tag } from './ui.jsx'
 
 const providerDetails = {
-  google: ['Google', 'Read Google Calendar events and Google Tasks.'],
-  microsoft: ['Microsoft Outlook', 'Read events from Outlook calendars.'],
-  bennett: ['Bennett LMS feed', 'Read assignments and events from an LMS calendar link.'],
-  camu: ['MyCamu sync file', 'Follow a timetable file on the device running Daymark.'],
+  google: ['Google Calendar and Tasks', 'Import events and tasks by signing in with Google.'],
+  microsoft: ['Microsoft Outlook', 'Import Outlook events and Microsoft To Do tasks.'],
+  bennett: ['Bennett LMS', 'Import events from your calendar export link.'],
+  camu: ['MyCamu timetable', 'Follow your timetable file when it changes on this device.'],
 }
 
-export function Settings({ workspace, request, create, canEdit, install, logout, refresh, notify, theme, setTheme }) {
+export function Settings({ workspace, request, create, canEdit, install, logout, refresh, notify, theme, setTheme, openOnboarding }) {
   const [alerts, setAlerts] = useState(() => typeof Notification === 'function' &&
     Notification.permission === 'granted' && setting('daymark-device-alerts', 'off') === 'on')
   const [mail, setMail] = useState(null)
@@ -41,7 +42,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
   async function toggleConnection(provider) {
     const result = await request(`/api/connections/${provider}/start`, { method: 'POST' })
     if (result.url) window.location.assign(result.url)
-    else setStatus('Connection enabled. Use Sync now to fetch events.')
+    else setStatus('Daymark is importing your schedule.')
   }
 
   return <>
@@ -106,17 +107,21 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
     {(error || status) && <div className="space-top" role="status"><ErrorText error={error} />{status && <p className="status-text">{status}</p>}</div>}
     <section className="panel inset space-top">
       <SectionTitle title="Connected accounts" action={canEdit ? 'Refresh status' : undefined} onAction={() => refresh().catch(cause => notify(cause.message))} />
+      <button className="button secondary" onClick={openOnboarding}>Bring in your schedule</button>
       {workspace.outlook_mail && workspace.connections?.microsoft?.connected && <button className="button secondary" disabled={!canEdit || !!busy}
         onClick={() => run('outlook mail', async () => setMail(await api('/api/outlook/mail')))}><Mail size={16} /> Outlook inbox reminders</button>}
       <div className="provider-list">{Object.entries(providerDetails).map(([provider, [name, description]]) => {
         const state = workspace.connections?.[provider] || {}
-        const status = state.error ? 'Sync issue' : state.connected ? 'Connected' : state.available ? 'Ready to connect' : 'Setup required'
+        const isGoogle = provider === 'google'
+        const importing = state.state === 'importing'
+        const status = state.error ? 'Sync issue' : importing ? 'Importing' : state.synced ? 'Connected' : state.available ? 'Ready to connect' : 'Unavailable on this device'
         return <div className="provider" key={provider}>
           <span className="metric-icon teal">{provider === 'bennett' ? <CalendarDays size={19} /> : <Plug size={19} />}</span>
           <div className="provider-description"><strong>{name}</strong><span>{description}</span>
-            {state.synced && <span>Last synced {dateLabel(dayOf(state.synced, zone))} at {timeLabel(state.synced, zone)}</span>}
+            {isGoogle && !state.available && <span>Use General calendar in the file import section to import a Google Calendar export.</span>}
+            {state.synced && <span>{importSummary(state.totals)} Last synced {dateLabel(dayOf(state.synced, zone))} at {timeLabel(state.synced, zone)}</span>}
             {state.error && <ErrorText error={state.error} />}</div>
-          <Tag color={state.error ? 'rose' : state.connected ? 'teal' : 'blue'}>{status}</Tag>
+          <span role="status"><Tag color={state.error ? 'rose' : state.synced ? 'teal' : 'blue'}>{status}</Tag></span>
           <div className="inline wrap">
             {state.connected ? <>
               <button className="button secondary" disabled={!canEdit || !!busy || !state.available} onClick={() => run(provider, async () => {
@@ -124,8 +129,13 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
                 if (res.error) throw new Error(res.error)
                 setStatus(`${name} is up to date.`)
               })}><RefreshCw size={15} /> {busy === provider ? 'Syncing…' : 'Sync now'}</button>
+              {provider === 'microsoft' && <button className="text-button" disabled={!canEdit || !!busy || !state.available}
+                onClick={() => run(provider, () => toggleConnection(provider))}>Reconnect Microsoft</button>}
               <button className="text-button" disabled={!canEdit || !!busy} onClick={() => setConfirm({ name, path: `/api/connections/${provider}` })}>Disconnect</button>
-            </> : <button className="button secondary" disabled={!canEdit || !!busy || !state.available} onClick={() => run(provider, () => toggleConnection(provider))}>Connect</button>}
+            </> : (!isGoogle || state.available) && <button className={`button ${isGoogle ? 'primary' : 'secondary'}`} disabled={!canEdit || !!busy || !state.available}
+              onClick={() => run(provider, () => toggleConnection(provider))}>
+              {isGoogle ? (busy === provider ? 'Opening Google…' : 'Connect Google') : 'Connect'}
+            </button>}
           </div>
         </div>
       })}</div>

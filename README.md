@@ -23,7 +23,7 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log
 
 In Windows PowerShell, use `py -3 -m venv .venv` to create the environment. Skip the `source` line and use `./.venv/Scripts/python.exe` in place of `python` in the install and launch commands.
 
-Open [http://localhost:8000](http://localhost:8000). The Bennett University Library cover opens the month calendar. A local workspace shows **Open calendar**. To demonstrate sign-in, set your own `DAYMARK_PASSWORD` of at least 12 characters in `.env` and restart Daymark. **Log in** then opens Calendar, and **Settings → Sign out** returns to the cover.
+Open [http://localhost:8000](http://localhost:8000) and select **Open calendar**. An empty workspace starts at **Bring in your schedule**, where you can connect accounts, import a timetable, or skip to Calendar. To demonstrate sign-in, set a `DAYMARK_PASSWORD` of at least 12 characters in `.env` and restart Daymark. **Settings → Sign out** returns to the cover.
 
 ### Demo on a laptop and phone
 
@@ -49,7 +49,7 @@ Open [http://localhost:8000](http://localhost:8000). The Bennett University Libr
 | Source | How it connects |
 | --- | --- |
 | Google Calendar and Tasks | Register a Google OAuth web app, then connect it in Settings to read your calendars and task lists. |
-| Microsoft Outlook | Register a Microsoft Entra web app for read-only calendar sync. Optional inbox headers let you turn selected messages into local tasks. |
+| Microsoft Outlook | Connect once to import Outlook calendar events and Microsoft To Do tasks. Optional inbox headers let you turn selected messages into local tasks. |
 | Bennett LMS | Import an ICS export or configure your own LMS calendar subscription link for scheduled sync. The feed contains the events your LMS calendar makes available. |
 | MyCamu | Import an authorized ICS file or use the Daymark CSV template. Scheduled refresh can follow a timetable file on the device running Daymark. |
 | Other sources | Import ICS or CSV in Settings, or export a spreadsheet-friendly CSV. |

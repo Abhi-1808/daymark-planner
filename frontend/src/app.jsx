@@ -4,10 +4,11 @@ import {
   CloudOff, Command, CopyCheck, Moon, Plus, Search, Settings2, Sun, Sunrise, X, Zap,
 } from 'lucide-react'
 import { api, clearCache, readCache, writeCache } from './api.js'
-import { applyTheme, colorMode, remember, remind } from './device.js'
+import { applyTheme, colorMode, remember, remind, setting } from './device.js'
 import { Cover } from './cover.jsx'
 import { CalendarView } from './calendar.jsx'
 import { makeDraft, RecordEditor } from './editor.jsx'
+import { Onboarding } from './onboarding.jsx'
 import { addDays, categories, conflicts, dateLabel, dayOf, duplicateState, expand, inputRecord, quickAdd, sources } from './planner.js'
 import { Settings } from './settings.jsx'
 import { Study } from './study.jsx'
@@ -24,7 +25,18 @@ const pages = {
 }
 const getPage = () => {
   const route = location.hash.slice(1)
-  return Object.hasOwn(pages, route) ? route : 'calendar'
+  return route === 'connect' || Object.hasOwn(pages, route) ? route : 'calendar'
+}
+function readConnectionResult() {
+  const query = new URLSearchParams(location.search)
+  const provider = query.get('provider')
+  const outcome = query.get('connection')
+  const message = {
+    declined: 'Access was canceled. Choose your account again when you’re ready.',
+    expired: 'That sign-in timed out. Choose your account and try again.',
+    failed: 'Daymark couldn’t finish connecting. Try again and approve access when prompted.',
+  }[outcome]
+  return ['google', 'microsoft'].includes(provider) && message ? { provider, message } : null
 }
 function cachedFilters() {
   try {
@@ -99,6 +111,7 @@ export function App() {
   const [offline, setOffline] = useState(0)
   const [now, setNow] = useState(Date.now)
   const [page, setPage] = useState(getPage)
+  const [connectionResult, setConnectionResult] = useState(readConnectionResult)
   const [day, setDay] = useState(null)
   const [mode, setMode] = useState('month')
   const [dialog, setDialog] = useState(null)
@@ -163,6 +176,7 @@ export function App() {
       setOffline(0)
       setLocked(false)
       setLoadingError('')
+      return data
     } catch (error) {
       if (id !== reqId.current) return
       if (error.status === 401) {
@@ -186,7 +200,9 @@ export function App() {
     const query = new URLSearchParams(location.search)
     const connection = query.get('connection')
     if (connection) {
-      notify({ connected: 'Source connected. The initial sync may take a moment.', declined: 'Connection was canceled.', failed: 'Connection failed. Check the provider settings.' }[connection] || 'Connection updated.', connection === 'connected')
+      if (getPage() !== 'connect') {
+        notify({ connected: 'Daymark is importing your schedule.', declined: 'Access was canceled. You can try again in Settings.', failed: 'Daymark couldn’t finish connecting. Try again in Settings.' }[connection] || 'Connection updated.', connection === 'connected')
+      }
       history.replaceState(null, '', location.pathname + location.hash)
     }
     const hash = () => { setPage(getPage()); setMenu(false) }
@@ -216,6 +232,14 @@ export function App() {
       document.removeEventListener('visibilitychange', foreground)
     }
   }, [notify, refresh])
+
+  const awaitingImport = Object.values(workspace?.connections || {}).some(connection => connection.state === 'importing')
+  useEffect(() => {
+    if (!canEdit || !awaitingImport || !['connect', 'settings'].includes(page)) return
+    const timer = setInterval(() => { if (!document.hidden) void refresh() }, 2000)
+    const stop = setTimeout(() => clearInterval(timer), 30000)
+    return () => { clearInterval(timer); clearTimeout(stop) }
+  }, [awaitingImport, canEdit, page, refresh])
 
   useEffect(() => {
     if (workspace && !offline) void remind(records, zone, now)
@@ -309,25 +333,33 @@ export function App() {
       .map(pair => ({ title: pair.first.id === proposal ? pair.second.title : pair.first.title, minutes: pair.minutes }))
   }
 
-  function startCalendar() {
+  function enterWorkspace(data) {
+    const showWelcome = data && !data.records.length && setting('daymark-import-welcome', '') !== 'seen'
+    const route = showWelcome ? 'connect' : 'calendar'
     setDay(null)
     setMode('month')
-    setPage('calendar')
-    history.replaceState(null, '', location.pathname + location.search + '#calendar')
+    setPage(route)
+    history.replaceState(null, '', location.pathname + location.search + '#' + route)
     window.scrollTo(0, 0)
+  }
+
+  function finishWelcome() {
+    remember('daymark-import-welcome', 'seen')
+    setConnectionResult(null)
+    nav('calendar', 'month')
   }
 
   if (!workspace || (!workspace.protected && !localEntered)) return <Cover
     locked={locked} local={Boolean(workspace && !workspace.protected)} error={loadingError} retry={refresh}
     enterLocal={() => {
-      startCalendar()
+      enterWorkspace(canEdit ? workspace : null)
       setLocalEntered(true)
       try { sessionStorage.setItem('daymark-local-entered', 'yes') } catch { /* optional in local mode */ }
     }}
     login={async password => {
       await api('/api/login', { method: 'POST', payload: { password } })
-      startCalendar()
-      await refresh()
+      const data = await refresh()
+      if (data) enterWorkspace(data)
     }}
   />
 
@@ -375,6 +407,7 @@ export function App() {
       <main className="content">
         {offline > 0 && <div className="offline-banner" role="status"><CloudOff size={18} />
           <span>Offline view · Last loaded {new Date(offline).toLocaleString()}</span><button className="text-button" onClick={refresh}>Retry</button></div>}
+        {page === 'connect' && <Onboarding connections={workspace.connections || {}} canEdit={canEdit} request={request} result={connectionResult} finish={finishWelcome} />}
         {page === 'today' && <Today {...common} workspace={workspace} visibleRecords={records} nav={nav} setDay={setDay} sample={sample} />}
         {page === 'calendar' && <CalendarView {...common} day={focus} setDay={setDay} mode={mode} setMode={setMode} records={records}
           prefs={workspace.preferences} hidden={filters} setHidden={setFilters} loadSample={workspace.records.length === 0 ? sample : undefined} />}
@@ -384,6 +417,7 @@ export function App() {
           notify(`${result.count} study blocks added.`, true)
         }} />}
         {page === 'settings' && <Settings workspace={workspace} request={request} create={create} canEdit={canEdit} logout={logout} refresh={refresh} notify={notify} theme={theme} setTheme={changeTheme}
+          openOnboarding={() => { setConnectionResult(null); nav('connect') }}
           install={installPrompt && (async () => { await installPrompt.prompt(); setInstallPrompt(null) })} />}
       </main>
     </div>

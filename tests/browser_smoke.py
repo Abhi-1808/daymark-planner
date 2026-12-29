@@ -44,6 +44,8 @@ def exercise(browser, url):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
     page.get_by_role("button", name="Open calendar", exact=True).click()
+    expect(page.get_by_role("heading", name="Bring in your schedule")).to_be_visible()
+    page.get_by_role("button", name="Skip for now").click()
     expect(page.get_by_role("heading", name="Calendar", exact=True)).to_be_visible()
     sample = page.get_by_role("button", name="Load sample data")
     sample.click()
@@ -198,6 +200,10 @@ def protected_login(browser, url, password, width, height):
     field.fill(password)
     login.click()
     calendar = page.get_by_role("heading", name="Calendar", exact=True)
+    skip = page.get_by_role("button", name="Skip for now")
+    expect(calendar.or_(skip).first).to_be_visible()
+    if skip.is_visible():
+        skip.click()
     expect(calendar).to_be_visible()
     page.get_by_role("button", name="day", exact=True).click()
     if page.get_by_role("button", name="Load sample data").count():
@@ -219,13 +225,31 @@ def protected_login(browser, url, password, width, height):
     context.close()
 
 
+def onboarding(browser, url):
+    context = browser.new_context(viewport={"width": 360, "height": 800}, color_scheme="dark")
+    page = context.new_page()
+    page.goto(url)
+    page.get_by_role("button", name="Open calendar").click()
+    expect(page.get_by_role("heading", name="Bring in your schedule")).to_be_visible()
+    page.get_by_text("Paste a Bennett LMS link or upload a timetable", exact=True).click()
+    page.get_by_label("Timetable file").set_input_files({"name": "timetable.csv", "mimeType": "text/csv",
+        "buffer": b"kind,title\ntask,Plan campus study\n"})
+    page.get_by_role("button", name="Import file").click()
+    expect(page.get_by_text("1 task imported.", exact=True)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    page.get_by_role("button", name="View calendar").click()
+    expect(page.get_by_role("heading", name="Calendar", exact=True)).to_be_visible()
+    context.close()
+
+
 @contextmanager
 def serve(password=""):
     port = free_port()
     url = f"http://localhost:{port}"
     with tempfile.TemporaryDirectory() as temp:
         env = {**os.environ, "DAYMARK_ORIGIN": url, "DAYMARK_DB": str(Path(temp) / "smoke.sqlite3"),
-               "DAYMARK_PASSWORD": password, "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "", "DAYMARK_BENNETT_ICS": ""}
+               "DAYMARK_PASSWORD": password, "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "", "DAYMARK_BENNETT_ICS": "",
+               "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": ""}
         server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
                                    "--port", str(port), "--no-access-log"], cwd=ROOT, env=env)
         try:
@@ -246,13 +270,15 @@ def main():
             with serve() as url:
                 exercise(browser, url)
                 mobile(browser, url)
+            with serve() as url:
+                onboarding(browser, url)
             password = secrets.token_urlsafe(24)
             with serve(password) as url:
                 for width, height in [(1366, 900), (820, 1180), (390, 844)]:
                     protected_login(browser, url, password, width, height)
         finally:
             browser.close()
-    print("Chromium desktop, tablet, mobile, login and offline workflows passed.")
+    print("Chromium desktop, tablet, mobile, onboarding, login and offline workflows passed.")
 
 
 if __name__ == "__main__":

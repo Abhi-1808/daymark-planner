@@ -1,5 +1,7 @@
 # Secrets and local OAuth state
 credentials.json
+google-desktop-client.json
+*.token-key
 google-token.json
 google-token.json.tmp
 outlook-connection.json*

@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import time
@@ -30,6 +31,7 @@ class ApiTests(unittest.TestCase):
             "DAYMARK_ORIGIN": ORIGIN, "DAYMARK_DB": str(Path(self.temp.name) / "daymark.sqlite3"),
             "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_PASSWORD": "", "DAYMARK_CAMU_FILE": "",
             "DAYMARK_BENNETT_ICS": "", "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "",
+            "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": "",
             "DAYMARK_MICROSOFT_CLIENT_ID": "", "DAYMARK_MICROSOFT_CLIENT_SECRET": "", "DAYMARK_TOKEN_KEY": "",
         }):
             self.config = Settings()
@@ -132,6 +134,8 @@ class ApiTests(unittest.TestCase):
             result = client.post("/api/connections/google/start").json()
             query = parse_qs(urlsplit(result["url"]).query)
             self.assertEqual(query["code_challenge_method"], ["S256"])
+            self.assertEqual(query["prompt"], ["select_account consent"])
+            self.assertEqual(query["access_type"], ["offline"])
             endpoint = "/api/connections/google/callback"
             self.assertEqual(client.get(endpoint, params={"code": "yes", "state": "wrong"}).status_code, 400)
             valid = {"code": "yes", "state": query["state"][0]}
@@ -149,6 +153,53 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(client.delete("/api/connections/google").status_code, 200)
             self.assertEqual(client.get("/api/workspace").json()["records"], [])
 
+    def test_desktop_google_client_imports_and_reuses_its_local_key(self):
+        install_dir = Path(self.temp.name)
+        local_app_data = install_dir / "app-data"
+        client_file = install_dir / "google-desktop-client.json"
+        client_file.write_text(json.dumps({"installed": {"client_id": "desktop-client", "client_secret": "desktop-credential"}}), encoding="utf-8")
+        with patch("backend.config.ROOT", install_dir), patch.dict(os.environ, {
+            "DAYMARK_ORIGIN": ORIGIN, "LOCALAPPDATA": str(local_app_data), "DAYMARK_SYNC_SECONDS": "0",
+            "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "", "DAYMARK_TOKEN_KEY": "",
+            "DAYMARK_PASSWORD": "", "DAYMARK_BENNETT_ICS": "", "DAYMARK_CAMU_FILE": "",
+        }):
+            os.environ.pop("DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE", None)
+            os.environ.pop("DAYMARK_DB", None)
+            self.config = Settings()
+        self.assertTrue(self.config.google_desktop)
+        self.assertFalse(self.config.key)
+        self.assertEqual(self.config.db, local_app_data / "Daymark" / "daymark.sqlite3")
+        callback = "/api/connections/google/callback"
+
+        def handler(request):
+            if request.url.path == "/token":
+                grant = parse_qs(request.content.decode())
+                self.assertEqual(grant["client_id"], ["desktop-client"])
+                self.assertEqual(grant["redirect_uri"], [ORIGIN + callback])
+                self.assertIn("code_verifier", grant)
+                return httpx.Response(200, json={"access_token": "desktop-access", "refresh_token": "desktop-refresh"})
+            self.assertEqual(request.headers["Authorization"], "Bearer desktop-access")
+            return httpx.Response(200, json={"items": []})
+
+        transport = httpx.MockTransport(handler)
+        with self.client(transport) as client:
+            self.assertTrue(client.get("/api/workspace").json()["connections"]["google"]["available"])
+            query = parse_qs(urlsplit(client.post("/api/connections/google/start?onboarding=true").json()["url"]).query)
+            self.assertEqual(query["client_id"], ["desktop-client"])
+            self.assertEqual(query["redirect_uri"], [ORIGIN + callback])
+            result = client.get(callback, params={"state": query["state"][0], "code": "yes"}, follow_redirects=False)
+            self.assertEqual(result.headers["location"], "/?connection=connected&provider=google#connect")
+            replay = client.get(callback, params={"state": query["state"][0], "code": "yes"}, follow_redirects=False)
+            self.assertEqual(replay.headers["location"], "/?connection=expired&provider=google#connect")
+
+        key_path = self.config.db.with_name(f"{self.config.db.name}.token-key")
+        original_key = key_path.read_bytes()
+        with self.client(transport) as client:
+            state = client.post("/api/connections/google/sync").json()
+            self.assertIsNone(state["error"])
+            self.assertIsNotNone(state["synced"])
+        self.assertEqual(key_path.read_bytes(), original_key)
+
     def test_microsoft_sync_normalizes_all_day_outside_utc_and_fetches_headers(self):
         self.config.key = Fernet.generate_key().decode()
         self.config.microsoft_id = "test-client"
@@ -158,7 +209,7 @@ class ApiTests(unittest.TestCase):
         def handler(request):
             path = request.url.path
             if path.endswith("/token"):
-                return httpx.Response(200, json={"access_token": "test", "refresh_token": "refresh"})
+                return httpx.Response(200, json={"access_token": "test", "refresh_token": "refresh", "scope": "Calendars.ReadBasic Mail.ReadBasic"})
             if path.endswith("/calendars"):
                 return httpx.Response(200, json={"value": [{"id": "primary"}]})
             if path.endswith("/calendarView"):
@@ -185,6 +236,64 @@ class ApiTests(unittest.TestCase):
             inbox = client.get("/api/outlook/mail")
             self.assertEqual(inbox.json()[0]["subject"], "Room update")
             self.assertNotIn("private body", inbox.text)
+
+    def test_microsoft_todo_paginates_and_preserves_task_snapshots(self):
+        self.config.key = Fernet.generate_key().decode()
+        self.config.microsoft_id = "test-client"
+        self.config.microsoft_secret = "test-secret"
+        phase = "initial"
+
+        def handler(request):
+            path = request.url.path
+            if path.endswith("/token"):
+                grant = parse_qs(request.content.decode())["grant_type"][0]
+                if grant == "refresh_token":
+                    return httpx.Response(200, json={"access_token": "refreshed"})
+                return httpx.Response(200, json={"access_token": "first", "refresh_token": "refresh", "expires_in": 1})
+            self.assertEqual(request.headers["Authorization"], "Bearer refreshed")
+            if path == "/v1.0/me/calendars":
+                return httpx.Response(200, json={"value": []})
+            if path == "/v1.0/me/todo/lists":
+                if "page" not in request.url.params:
+                    return httpx.Response(200, json={"value": [], "@odata.nextLink": str(request.url.copy_merge_params({"page": "2"}))})
+                return httpx.Response(200, json={"value": [{"id": "personal"}]})
+            if path.endswith("/personal/tasks"):
+                if phase == "failed":
+                    return httpx.Response(503)
+                if "page" in request.url.params:
+                    return httpx.Response(200, json={"value": [{"id": "n2", "title": "Revision", "status": "completed"}]})
+                self.assertEqual(request.url.params["$top"], "100")
+                task = {"id": "n1", "title": "Term paper", "status": "notStarted", "body": {"content": "Review chapter 3"},
+                        "dueDateTime": {"dateTime": "2026-12-19T23:00:00.0000000", "timeZone": "India Standard Time"}}
+                return httpx.Response(200, json={"value": [task] if phase == "initial" else [],
+                    "@odata.nextLink": str(request.url.copy_merge_params({"page": "2"}))})
+            self.fail(str(request.url))
+
+        with self.client(httpx.MockTransport(handler)) as client:
+            started = client.post("/api/connections/microsoft/start").json()
+            query = parse_qs(urlsplit(started["url"]).query)
+            self.assertIn("https://graph.microsoft.com/Tasks.Read", query["scope"][0].split())
+            result = client.get("/api/connections/microsoft/callback", params={"state": query["state"][0], "code": "yes"}, follow_redirects=False)
+            self.assertEqual(result.status_code, 303)
+            first = client.get("/api/workspace").json()
+            self.assertEqual(first["connections"]["microsoft"]["state"], "ready")
+            self.assertEqual(first["connections"]["microsoft"]["counts"], {"outlook": 0, "outlook-tasks": 2})
+            records = {record["title"]: record for record in first["records"]}
+            self.assertEqual(records["Term paper"]["due"], "2026-12-19")
+            self.assertEqual(records["Term paper"]["notes"], "Review chapter 3")
+            self.assertFalse(records["Term paper"]["done"])
+            self.assertIsNone(records["Revision"]["due"])
+            self.assertTrue(records["Revision"]["done"])
+            self.assertEqual(client.delete(f"/api/records/{records['Revision']['id']}").status_code, 404)
+
+            phase = "failed"
+            self.assertEqual(client.post("/api/connections/microsoft/sync").json()["state"], "failed")
+            self.assertEqual(client.get("/api/workspace").json()["records"], first["records"])
+            phase = "deleted"
+            self.assertEqual(client.post("/api/connections/microsoft/sync").json()["totals"]["task"], 1)
+            self.assertEqual(client.get("/api/workspace").json()["records"], [records["Revision"]])
+            client.delete("/api/connections/microsoft")
+            self.assertEqual(client.get("/api/workspace").json()["records"], [])
 
     def test_campus_file_sync_removes_old_rows_only_after_success(self):
         timetable = Path(self.temp.name) / "timetable.csv"
@@ -223,6 +332,29 @@ class ApiTests(unittest.TestCase):
             self.assertTrue(client.post("/api/connections/bennett/sync").json()["error"])
             self.assertEqual(client.get("/api/workspace").json()["records"][0], record)
             self.assertNotIn("authtoken", client.get("/api/workspace").text)
+
+    def test_bennett_onboarding_link_is_private_and_syncs_after_restart(self):
+        url = "https://lms.bennett.edu.in/calendar/export_execute.php?authtoken=private-fixture"
+        start = (date.today() + timedelta(days=1)).strftime("%Y%m%d")
+        calendar = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:onboarding\r\n"
+                    f"DTSTART;VALUE=DATE:{start}\r\nSUMMARY:College schedule\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+
+        def handler(request):
+            self.assertEqual(str(request.url), url)
+            return httpx.Response(200, text=calendar)
+
+        transport = httpx.MockTransport(handler)
+        with self.client(transport) as client:
+            invalid = client.post("/api/connections/bennett/start", json={"subscription_url": "https://example.test/calendar.ics"})
+            self.assertEqual(invalid.status_code, 422)
+            self.assertEqual(client.post("/api/connections/bennett/start", json={"subscription_url": url}).status_code, 200)
+            workspace = client.get("/api/workspace")
+            self.assertEqual(workspace.json()["connections"]["bennett"]["totals"]["event"], 1)
+            self.assertNotIn("private-fixture", workspace.text)
+            self.assertNotIn("private-fixture", Store(self.config.db).connection("bennett")["token"])
+        with self.client(transport) as client:
+            self.assertEqual(client.post("/api/connections/bennett/sync").json()["state"], "ready")
+            self.assertEqual(len(client.get("/api/workspace").json()["records"]), 1)
 
     def test_ics_recurrence_respects_exceptions_and_dst(self):
         content = b"""BEGIN:VCALENDAR\r

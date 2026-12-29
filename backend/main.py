@@ -2,7 +2,7 @@ import asyncio
 import secrets
 import threading
 import time
-from collections import deque
+from collections import Counter, defaultdict, deque
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from typing import Literal
@@ -23,7 +23,7 @@ from .config import ROOT, Settings
 from .demo import demo_records
 from .models import Input, Preferences, Record
 from .providers import ProviderError, Providers
-from .store import Store, digest
+from .store import Store, digest, provider_sources
 from .transfer import parse_csv, parse_ics, write_csv
 
 Provider = Literal["google", "microsoft", "bennett", "camu"]
@@ -50,6 +50,10 @@ class Duplicate(Input):
     expected: str = Field(min_length=1, max_length=4096)
 
 
+class ConnectionStart(Input):
+    subscription_url: str = Field(min_length=1, max_length=4096)
+
+
 def create_app(config=None, transport=None):
     cfg = config or Settings()
     store = Store(cfg.db)
@@ -61,6 +65,7 @@ def create_app(config=None, transport=None):
     @asynccontextmanager
     async def lifespan(_app):
         store.init()
+        providers.initialize()
         for name, locator in (("bennett", cfg.bennett_url), ("camu", cfg.camu_file)):
             if locator and not store.connection(name):
                 store.connect(name, digest(str(locator)))
@@ -147,15 +152,31 @@ def create_app(config=None, transport=None):
         response.delete_cookie(COOKIE)
         return {"ok": True}
 
-    def status():
-        states = store.connection_status()
-        return {name: {"available": providers.available(name), "connected": name in states,
-                       "synced": states.get(name, {}).get("synced"), "error": states.get(name, {}).get("error")}
-                for name in providers.locks}
+    def status(snapshot):
+        states = snapshot["connections"]
+        by_source = defaultdict(Counter)
+        for record in snapshot["records"]:
+            by_source[record["source"]][record["kind"]] += 1
+
+        result = {}
+        for name in providers.locks:
+            sources = provider_sources(name)
+            connected = name in states
+            synced = states.get(name, {}).get("synced")
+            error = states.get(name, {}).get("error")
+            result[name] = {
+                "available": providers.available(name), "connected": connected, "synced": synced, "error": error,
+                "state": "failed" if error else "ready" if synced else "importing" if connected else "disconnected",
+                "counts": {source: sum(by_source[source].values()) for source in sources},
+                "totals": {kind: sum(by_source[source][kind] for source in sources)
+                           for kind in ("event", "task", "course", "attendance")},
+            }
+        return result
 
     @app.get("/api/workspace", dependencies=secure)
     def workspace():
-        return {**store.snapshot(), "connections": status(), "protected": bool(cfg.password), "outlook_mail": cfg.microsoft_mail}
+        snapshot = store.snapshot(with_connections=True)
+        return {**snapshot, "connections": status(snapshot), "protected": bool(cfg.password), "outlook_mail": cfg.microsoft_mail}
 
     @app.post("/api/records", status_code=201, dependencies=secure)
     def create(body: Record):
@@ -222,7 +243,7 @@ def create_app(config=None, transport=None):
             details = str(error) if format == "csv" and str(error).startswith("CSV") else "Check the file format and required fields."
             raise HTTPException(422, details) from None
         await asyncio.to_thread(store.import_records, source, entries)
-        return {"count": len(entries)}
+        return {"count": len(entries), "totals": dict(Counter(record.kind for record in entries.values()))}
 
     @app.delete("/api/import/{source}", dependencies=secure)
     def clear_import(source: CampusSource):
@@ -241,14 +262,27 @@ def create_app(config=None, transport=None):
                         headers={"Content-Disposition": 'attachment; filename="daymark.csv"'})
 
     @app.post("/api/connections/{provider}/start")
-    def connect(provider: Provider, session: str = Depends(require)):
-        if not providers.available(provider):
-            raise HTTPException(503, "Configure this provider in your .env file first")
-        if provider in ("bennett", "camu"):
-            locator = cfg.bennett_url if provider == "bennett" else cfg.camu_file
-            store.connect(provider, digest(str(locator)))
+    def connect(provider: Provider, background: BackgroundTasks, onboarding: bool = False,
+                body: ConnectionStart | None = None, session: str = Depends(require)):
+        if body is not None:
+            if provider != "bennett":
+                raise HTTPException(422, "Use a subscription link for Bennett LMS.")
+            try:
+                providers.save_bennett_feed(body.subscription_url)
+            except ProviderError as error:
+                raise HTTPException(422, str(error)) from None
+            background.add_task(providers.sync, provider)
             return {"url": None}
-        state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
+        if not providers.available(provider):
+            raise HTTPException(503, "This account connection hasn't been set up on this device yet.")
+        if provider in ("bennett", "camu"):
+            if not store.connection(provider):
+                locator = cfg.bennett_url if provider == "bennett" else cfg.camu_file
+                store.connect(provider, digest(str(locator)))
+            background.add_task(providers.sync, provider)
+            return {"url": None}
+        state = ("welcome." if onboarding else "") + secrets.token_urlsafe(32)
+        verifier = secrets.token_urlsafe(64)
         store.oauth_state(state, provider, session, verifier)
         return {"url": providers.authorization(provider, state, verifier)}
 
@@ -257,24 +291,32 @@ def create_app(config=None, transport=None):
                  error: str = "", session: str = Depends(require)):
         if provider in ("bennett", "camu") or not providers.available(provider) or len(state) > 100:
             raise HTTPException(400, "Invalid provider callback")
+        onboarding = state.startswith("welcome.")
+
+        def return_to_workspace(outcome):
+            target = f"/?connection={outcome}&provider={provider}#connect" if onboarding else f"/?connection={outcome}#settings"
+            return RedirectResponse(target, status_code=303)
+
         stored = store.consume_state(state, provider, session)
         if stored is None:
-            raise HTTPException(400, "OAuth state expired or did not match. Start again in Settings.")
+            if onboarding:
+                return return_to_workspace("expired")
+            raise HTTPException(400, "That sign-in timed out. Return to Daymark and try again.")
         if error or not code or len(code) > 4096:
-            return RedirectResponse("/?connection=declined#settings", status_code=303)
+            return return_to_workspace("declined")
         try:
             providers.complete(provider, code, stored["verifier"])
         except ProviderError:
-            return RedirectResponse("/?connection=failed#settings", status_code=303)
+            return return_to_workspace("failed")
         background.add_task(providers.sync, provider)
-        return RedirectResponse("/?connection=connected#settings", status_code=303)
+        return return_to_workspace("connected")
 
     @app.post("/api/connections/{provider}/sync", dependencies=secure)
     def sync(provider: Provider):
         if not providers.available(provider) or not store.connection(provider):
             raise HTTPException(409, "Connect the source first")
         providers.sync(provider)
-        return status()[provider]
+        return status(store.snapshot(with_connections=True))[provider]
 
     @app.get("/api/outlook/mail", dependencies=secure)
     def outlook_mail():

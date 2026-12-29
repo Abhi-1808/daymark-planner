@@ -57,10 +57,14 @@ class Store:
         finally:
             conn.close()
 
-    def snapshot(self):
+    def snapshot(self, with_connections=False):
         with self.tx() as conn:
             conn.execute("BEGIN")
-            return self.read_snapshot(conn)
+            snapshot = self.read_snapshot(conn)
+            if with_connections:
+                rows = conn.execute("SELECT provider, synced, error FROM connections").fetchall()
+                snapshot["connections"] = {row["provider"]: dict(row) for row in rows}
+            return snapshot
 
     def read_snapshot(self, conn):
         preferences = conn.execute("SELECT payload FROM preferences WHERE id = 1").fetchone()
@@ -156,16 +160,12 @@ class Store:
             row = conn.execute("SELECT * FROM connections WHERE provider=?", (provider,)).fetchone()
             return dict(row) if row else None
 
-    def connection_status(self):
-        with self.tx() as conn:
-            rows = conn.execute("SELECT provider, synced, error FROM connections").fetchall()
-            return {row["provider"]: dict(row) for row in rows}
-
-    def connect(self, provider, token):
+    def connect(self, provider, token, keep_records=False):
         with self.tx() as conn:
             conn.execute("INSERT OR REPLACE INTO connections VALUES (?, ?, NULL, NULL)", (provider, token))
-            for source in provider_sources(provider):
-                conn.execute("DELETE FROM records WHERE source=?", (source,))
+            if not keep_records:
+                for source in provider_sources(provider):
+                    conn.execute("DELETE FROM records WHERE source=?", (source,))
 
     def disconnect(self, provider):
         with self.tx() as conn:
@@ -222,4 +222,4 @@ def digest(value):
 
 
 def provider_sources(provider):
-    return {"google": ("google-calendar", "google-tasks"), "microsoft": ("outlook",), "bennett": ("bennett-feed",), "camu": ("camu-feed",)}[provider]
+    return {"google": ("google-calendar", "google-tasks"), "microsoft": ("outlook", "outlook-tasks"), "bennett": ("bennett-feed",), "camu": ("camu-feed",)}[provider]
