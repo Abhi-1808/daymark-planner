@@ -302,10 +302,11 @@ progress { width: 100%; accent-color: var(--accent); }
 }
 @media (prefers-reduced-motion: reduce) { .import-spinner { animation: none; } }
 .provider-list { display: grid; }
-.provider { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; gap: 9px; align-items: center; }
+.provider { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+.provider-camu-form { flex-basis: 100%; margin-top: 4px; }
 .provider:first-child { padding-top: 2px; }
 .provider:last-child { border-bottom: 0; padding-bottom: 0; }
-.provider-description { flex: 1; display: grid; gap: 4px; }
+.provider-description { flex: 1; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .provider-description strong { font-size: 13px; }
 .provider-description span { color: var(--muted); font-size: 11px; }
 .field { display: grid; gap: 5px; min-width: 0; }

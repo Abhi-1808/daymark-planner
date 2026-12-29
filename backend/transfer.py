@@ -4,10 +4,9 @@ import io
 import json
 from datetime import date, datetime, timedelta
 from itertools import islice
-from zoneinfo import ZoneInfo
 
-from icalendar import Calendar
 import recurring_ical_events
+from icalendar import Calendar
 
 from .models import Record
 
@@ -52,6 +51,8 @@ def parse_csv(raw, zone):
             data = {key: value.strip() for key, value in row.items() if key in CSV_FIELDS and value}
             for key in TEXT_FIELDS:
                 value = data.get(key, "")
+                # Accept a leading apostrophe as an explicit escape hatch for
+                # users who want to preserve a formula-looking string.
                 if value.startswith("'") and len(value) > 1 and value[1] in FORMULA_PREFIX:
                     data[key] = value[1:]
             for key in DATE_FIELDS:
@@ -84,6 +85,9 @@ def write_csv(records):
         row = {key: record[key] for key in (*CSV_FIELDS, "source")}
         for key in TEXT_FIELDS:
             value = row[key]
+            # Escape any field that could be interpreted as a formula by a
+            # spreadsheet. A leading apostrophe is a conventional escape that
+            # keeps the value as text in Excel/Sheets/LibreOffice.
             if value and value[0] in FORMULA_PREFIX:
                 row[key] = "'" + value
         for key in LIST_FIELDS:

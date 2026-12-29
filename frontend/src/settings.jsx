@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CalendarDays, CloudDownload, Database, Download, LogOut, Mail, Plug, RefreshCw, Upload } from 'lucide-react'
 import { api } from './api.js'
 import { remember, setting } from './device.js'
-import { importSummary } from './onboarding.jsx'
+import { importSummary, SchoolSignIn } from './onboarding.jsx'
 import { dateLabel, dayOf, sources, timeLabel } from './planner.js'
 import { Empty, ErrorText, Field, Modal, SectionTitle, Tag } from './ui.jsx'
 
@@ -10,7 +10,13 @@ const providerDetails = {
   google: ['Google Calendar and Tasks', 'Import events and tasks by signing in with Google.'],
   microsoft: ['Microsoft Outlook', 'Import Outlook events and Microsoft To Do tasks.'],
   bennett: ['Bennett LMS', 'Import events from your calendar export link.'],
-  camu: ['MyCamu timetable', 'Follow your timetable file when it changes on this device.'],
+  camu: ['MyCamu timetable', 'Automatic sign-in is unavailable pending a supported integration. Import an authorized ICS or CSV file.'],
+}
+
+const setupHints = {
+  google: 'The installer can add google-desktop-client.json, or set DAYMARK_GOOGLE_CLIENT_ID and DAYMARK_GOOGLE_CLIENT_SECRET for web OAuth. You can also upload a calendar export above.',
+  microsoft: 'The installer can set DAYMARK_MICROSOFT_CLIENT_ID and DAYMARK_MICROSOFT_CLIENT_SECRET to enable Outlook and Microsoft To Do.',
+  camu: 'For scheduled refresh, configure DAYMARK_CAMU_FILE with an authorized timetable file.',
 }
 
 export function Settings({ workspace, request, create, canEdit, install, logout, refresh, notify, theme, setTheme, openOnboarding }) {
@@ -25,7 +31,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(null)
   const [busy, setBusy] = useState('')
-  const importSources = [...new Set(workspace.records.map(record => record.source))].filter(value => ['bennett-lms', 'camu', 'csv', 'ics', 'demo'].includes(value))
+  const importSources = [...new Set(workspace.records.map(record => record.source))].filter(value => ['bennett-lms', 'camu', 'camu-week', 'csv', 'ics', 'demo'].includes(value))
   const zone = workspace.preferences.timezone
 
   async function run(label, action) {
@@ -107,35 +113,49 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
     {(error || status) && <div className="space-top" role="status"><ErrorText error={error} />{status && <p className="status-text">{status}</p>}</div>}
     <section className="panel inset space-top">
       <SectionTitle title="Connected accounts" action={canEdit ? 'Refresh status' : undefined} onAction={() => refresh().catch(cause => notify(cause.message))} />
-      <button className="button secondary" onClick={openOnboarding}>Bring in your schedule</button>
+      <button className="button secondary" onClick={() => openOnboarding()}>Bring in your schedule</button>
       {workspace.outlook_mail && workspace.connections?.microsoft?.connected && <button className="button secondary" disabled={!canEdit || !!busy}
         onClick={() => run('outlook mail', async () => setMail(await api('/api/outlook/mail')))}><Mail size={16} /> Outlook inbox reminders</button>}
       <div className="provider-list">{Object.entries(providerDetails).map(([provider, [name, description]]) => {
         const state = workspace.connections?.[provider] || {}
         const isGoogle = provider === 'google'
+        const needsBennettLink = provider === 'bennett' && !state.configured
+        const canUploadCamu = provider === 'camu' && !state.available
         const importing = state.state === 'importing'
-        const status = state.error ? 'Sync issue' : importing ? 'Importing' : state.synced ? 'Connected' : state.available ? 'Ready to connect' : 'Unavailable on this device'
+        const camuSyncUnavailable = provider === 'camu' && state.connected && !state.available
+        const needsSignIn = !camuSyncUnavailable && state.sync_state === 'needs_sign_in'
+        const providerError = camuSyncUnavailable ? '' : state.error || (state.sync_state === 'error' ? state.sync_error : '')
+        const providerStatus = needsSignIn ? 'Sign in again' : providerError ? 'Sign-in issue' : importing ? 'Importing' : camuSyncUnavailable ? 'Sync unavailable' : state.synced ? 'Connected' : state.browser ? 'Sign-in available' : needsBennettLink ? 'Export link needed'
+          : canUploadCamu ? 'File import available' : state.available ? 'Ready to connect' : 'Setup needed'
         return <div className="provider" key={provider}>
           <span className="metric-icon teal">{provider === 'bennett' ? <CalendarDays size={19} /> : <Plug size={19} />}</span>
-          <div className="provider-description"><strong>{name}</strong><span>{description}</span>
-            {isGoogle && !state.available && <span>Use General calendar in the file import section to import a Google Calendar export.</span>}
+          <div className="provider-description"><strong>{name}</strong><span>{state.browser
+            ? 'Sign in once to save your private calendar link and sync LMS events.'
+            : description}</span>
+            {!state.available && !state.browser && !state.connected && setupHints[provider] && <span>{setupHints[provider]}</span>}
+            {state.notice && <span>{state.notice}</span>}
             {state.synced && <span>{importSummary(state.totals)} Last synced {dateLabel(dayOf(state.synced, zone))} at {timeLabel(state.synced, zone)}</span>}
-            {state.error && <ErrorText error={state.error} />}</div>
-          <span role="status"><Tag color={state.error ? 'rose' : state.synced ? 'teal' : 'blue'}>{status}</Tag></span>
+            {(state.imported > 0 || state.updated > 0) && <span className="small muted">{state.imported || 0} new, {state.updated || 0} updated on the last refresh</span>}
+            {providerError && <ErrorText error={providerError} />}</div>
+          <span role="status"><Tag color={needsSignIn || camuSyncUnavailable ? 'amber' : providerError ? 'rose' : state.synced ? 'teal' : 'blue'}>{providerStatus}</Tag></span>
           <div className="inline wrap">
+            {state.browser && provider === 'bennett' && <SchoolSignIn provider={provider} request={request} busy={busy} disabled={!canEdit} run={run}
+              onImport={totals => setStatus(`${name} sign-in successful. ${importSummary(totals)}`)} onComplete={refresh} />}
             {state.connected ? <>
               <button className="button secondary" disabled={!canEdit || !!busy || !state.available} onClick={() => run(provider, async () => {
                 const res = await request(`/api/connections/${provider}/sync`, { method: 'POST' })
                 if (res.error) throw new Error(res.error)
                 setStatus(`${name} is up to date.`)
               })}><RefreshCw size={15} /> {busy === provider ? 'Syncing…' : 'Sync now'}</button>
-              {provider === 'microsoft' && <button className="text-button" disabled={!canEdit || !!busy || !state.available}
-                onClick={() => run(provider, () => toggleConnection(provider))}>Reconnect Microsoft</button>}
+              {(provider === 'microsoft' || isGoogle) && <button className="text-button" disabled={!canEdit || !!busy || !state.available}
+                onClick={() => run(provider, () => toggleConnection(provider))}>Reconnect {isGoogle ? 'Google' : 'Microsoft'}</button>}
               <button className="text-button" disabled={!canEdit || !!busy} onClick={() => setConfirm({ name, path: `/api/connections/${provider}` })}>Disconnect</button>
-            </> : (!isGoogle || state.available) && <button className={`button ${isGoogle ? 'primary' : 'secondary'}`} disabled={!canEdit || !!busy || !state.available}
-              onClick={() => run(provider, () => toggleConnection(provider))}>
-              {isGoogle ? (busy === provider ? 'Opening Google…' : 'Connect Google') : 'Connect'}
-            </button>}
+            </> : needsBennettLink || canUploadCamu ? <button className="button secondary" disabled={!canEdit || !!busy}
+              onClick={() => openOnboarding(provider)}>{needsBennettLink ? 'Add link' : 'Upload timetable'}</button>
+              : state.available && <button className={`button ${isGoogle ? 'primary' : 'secondary'}`} disabled={!canEdit || !!busy}
+                onClick={() => run(provider, () => toggleConnection(provider))}>
+                {isGoogle ? (busy === provider ? 'Opening Google…' : 'Connect Google') : provider === 'bennett' ? 'Use saved link' : 'Connect'}
+              </button>}
           </div>
         </div>
       })}</div>

@@ -112,6 +112,7 @@ export function App() {
   const [now, setNow] = useState(Date.now)
   const [page, setPage] = useState(getPage)
   const [connectionResult, setConnectionResult] = useState(readConnectionResult)
+  const [campusFocus, setCampusFocus] = useState('')
   const [day, setDay] = useState(null)
   const [mode, setMode] = useState('month')
   const [dialog, setDialog] = useState(null)
@@ -346,6 +347,7 @@ export function App() {
   function finishWelcome() {
     remember('daymark-import-welcome', 'seen')
     setConnectionResult(null)
+    setCampusFocus('')
     nav('calendar', 'month')
   }
 
@@ -407,7 +409,7 @@ export function App() {
       <main className="content">
         {offline > 0 && <div className="offline-banner" role="status"><CloudOff size={18} />
           <span>Offline view · Last loaded {new Date(offline).toLocaleString()}</span><button className="text-button" onClick={refresh}>Retry</button></div>}
-        {page === 'connect' && <Onboarding connections={workspace.connections || {}} canEdit={canEdit} request={request} result={connectionResult} finish={finishWelcome} />}
+        {page === 'connect' && <Onboarding connections={workspace.connections || {}} canEdit={canEdit} request={request} result={connectionResult} finish={finishWelcome} campusFocus={campusFocus} refresh={refresh} />}
         {page === 'today' && <Today {...common} workspace={workspace} visibleRecords={records} nav={nav} setDay={setDay} sample={sample} />}
         {page === 'calendar' && <CalendarView {...common} day={focus} setDay={setDay} mode={mode} setMode={setMode} records={records}
           prefs={workspace.preferences} hidden={filters} setHidden={setFilters} loadSample={workspace.records.length === 0 ? sample : undefined} />}
@@ -417,7 +419,7 @@ export function App() {
           notify(`${result.count} study blocks added.`, true)
         }} />}
         {page === 'settings' && <Settings workspace={workspace} request={request} create={create} canEdit={canEdit} logout={logout} refresh={refresh} notify={notify} theme={theme} setTheme={changeTheme}
-          openOnboarding={() => { setConnectionResult(null); nav('connect') }}
+          openOnboarding={(source = '') => { setConnectionResult(null); setCampusFocus(source); nav('connect') }}
           install={installPrompt && (async () => { await installPrompt.prompt(); setInstallPrompt(null) })} />}
       </main>
     </div>

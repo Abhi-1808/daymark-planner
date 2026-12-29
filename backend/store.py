@@ -3,7 +3,9 @@ import json
 import sqlite3
 import time
 from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from .models import Preferences, Record
 
@@ -26,6 +28,11 @@ CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires INTEGER NO
 CREATE TABLE IF NOT EXISTS oauth_states (
   state TEXT PRIMARY KEY, provider TEXT NOT NULL, session TEXT NOT NULL,
   verifier TEXT NOT NULL, expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_state (
+  provider TEXT PRIMARY KEY, state TEXT NOT NULL, error TEXT,
+  last_started TEXT, last_finished TEXT, last_success TEXT,
+  imported INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -54,15 +61,25 @@ class Store:
             self.path.chmod(0o600)
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(SCHEMA)
+            self.migrate(conn)
         finally:
             conn.close()
+
+    @staticmethod
+    def migrate(conn):
+        """Idempotently add columns that older databases may be missing."""
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(sync_state)")}
+        for name in ("imported", "updated"):
+            if name not in columns:
+                conn.execute(f"ALTER TABLE sync_state ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
+        conn.commit()
 
     def snapshot(self, with_connections=False):
         with self.tx() as conn:
             conn.execute("BEGIN")
             snapshot = self.read_snapshot(conn)
             if with_connections:
-                rows = conn.execute("SELECT provider, synced, error FROM connections").fetchall()
+                rows = conn.execute("SELECT provider, token, synced, error FROM connections").fetchall()
                 snapshot["connections"] = {row["provider"]: dict(row) for row in rows}
             return snapshot
 
@@ -98,7 +115,7 @@ class Store:
             snapshot = self.read_snapshot(conn)
             ids = {record["id"]: record["source"] for record in snapshot["records"]}
             if (snapshot["revision"] != revision or ids.get(record_id) != "google-calendar"
-                    or ids.get(mate) not in ("camu", "camu-feed")):
+                    or ids.get(mate) not in ("camu", "camu-feed", "camu-week")):
                 return False
             conn.execute("INSERT OR REPLACE INTO dismissed VALUES (?, ?, ?)", (record_id, mate, expected))
         return True
@@ -152,8 +169,93 @@ class Store:
             conn.execute("DELETE FROM records WHERE source=?", (source,))
 
     def import_records(self, source, entries):
+        """Upsert records, then delete any existing record from this source not in entries.
+
+        This implements reconciliation: if an external feed stops providing a
+        record (e.g., a cancelled class), the local copy is removed. The upsert
+        and delete happen in one transaction so the result is atomic.
+        """
         with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             self.upsert(conn, source, entries)
+            if entries:
+                placeholders = ",".join("?" * len(entries))
+                conn.execute(f"DELETE FROM records WHERE source=? AND external_id NOT IN ({placeholders})",
+                             (source, *entries.keys()))
+            else:
+                # Empty entries means the feed provided nothing; clear all.
+                conn.execute("DELETE FROM records WHERE source=?", (source,))
+
+    def import_week(self, week, entries, *, attempt=None, previous_token=None, new_token=None):
+        """Reconcile by local start date, retaining IDs across shifted portal views."""
+        if previous_token is not None and new_token is None:
+            raise ValueError("A refreshed connection token is required.")
+        if new_token is not None and attempt is None:
+            raise ValueError("A connection attempt is required to install a MyCamu session.")
+        weeks = week if isinstance(week, dict) else {week: entries}
+        days = {date.fromisoformat(key) + timedelta(days=i) for key in weeks for i in range(7)}
+        incoming = {}
+        for week_key, lessons in weeks.items():
+            for key, lesson in lessons.items():
+                incoming[key] = (week_key + ":" + key, lesson)
+        zone = ZoneInfo("Asia/Kolkata")
+        imported = updated = unchanged = 0
+        with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if attempt is not None and not self.active_attempt(conn, "camu", attempt):
+                return None
+            if new_token is not None:
+                synced = datetime.now(timezone.utc).isoformat()
+                if previous_token is None:
+                    if conn.execute("SELECT 1 FROM connections WHERE provider='camu'").fetchone():
+                        return None
+                    conn.execute(
+                        "INSERT INTO connections (provider, token, synced, error) VALUES ('camu', ?, ?, NULL)",
+                        (new_token, synced),
+                    )
+                else:
+                    updated_connection = conn.execute("""
+                        UPDATE connections SET token=?, synced=?, error=NULL
+                        WHERE provider='camu' AND token=?
+                    """, (new_token, synced, previous_token))
+                    if updated_connection.rowcount != 1:
+                        return None
+                conn.execute("DELETE FROM records WHERE source='camu-feed'")
+            existing = {}
+            stale = []
+            rows = conn.execute("""
+                SELECT external_id, payload FROM records WHERE source='camu-week' ORDER BY modified DESC
+            """)
+            for row in rows:
+                external_id, payload = row["external_id"], row["payload"]
+                prefix, _, key = external_id.partition(":")
+                start = json.loads(payload).get("start")
+                if start:
+                    if datetime.fromisoformat(start).astimezone(zone).date() not in days:
+                        continue
+                elif prefix not in weeks:
+                    continue
+                # Legacy keys use the view's start date followed by a stable lesson hash.
+                if key in incoming and key not in existing:
+                    existing[key] = (external_id, payload)
+                else:
+                    stale.append((external_id,))
+            conn.executemany("DELETE FROM records WHERE source='camu-week' AND external_id=?", stale)
+            changes = {}
+            for key, (external_id, lesson) in incoming.items():
+                if key in existing:
+                    external_id, payload = existing[key]
+                    if lesson.model_dump_json() == payload:
+                        unchanged += 1
+                        continue
+                    updated += 1
+                else:
+                    imported += 1
+                changes[external_id] = lesson
+            self.upsert(conn, "camu-week", changes)
+            if attempt is not None:
+                self.write_sync(conn, "camu", "success", imported=imported, updated=updated)
+        return {"imported": imported, "updated": updated, "unchanged": unchanged}
 
     def connection(self, provider):
         with self.tx() as conn:
@@ -163,29 +265,84 @@ class Store:
     def connect(self, provider, token, keep_records=False):
         with self.tx() as conn:
             conn.execute("INSERT OR REPLACE INTO connections VALUES (?, ?, NULL, NULL)", (provider, token))
+            conn.execute("DELETE FROM sync_state WHERE provider=?", (provider,))
             if not keep_records:
                 for source in provider_sources(provider):
                     conn.execute("DELETE FROM records WHERE source=?", (source,))
 
+    def install_bennett(self, previous, token, events, synced, *, attempt=None):
+        imported = updated = 0
+        with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if attempt is not None and not self.active_attempt(conn, "bennett", attempt):
+                return None
+            row = conn.execute("SELECT token FROM connections WHERE provider='bennett'").fetchone()
+            if (row[0] if row else None) != previous:
+                return None
+            existing = {row["external_id"]: row["payload"] for row in conn.execute(
+                "SELECT external_id, payload FROM records WHERE source='bennett-feed'")}
+            for key, record in events.items():
+                if key not in existing:
+                    imported += 1
+                elif existing[key] != record.model_dump_json():
+                    updated += 1
+            conn.execute("INSERT OR REPLACE INTO connections VALUES ('bennett', ?, ?, NULL)", (token, synced))
+            conn.executemany("DELETE FROM records WHERE source='bennett-feed' AND external_id=?",
+                             [(key,) for key in existing if key not in events])
+            self.upsert(conn, "bennett-feed", events)
+            self.write_sync(conn, "bennett", "success", imported=imported, updated=updated)
+        return {"imported": imported, "updated": updated}
+
     def disconnect(self, provider):
         with self.tx() as conn:
             conn.execute("DELETE FROM connections WHERE provider=?", (provider,))
+            conn.execute("DELETE FROM sync_state WHERE provider=?", (provider,))
             for source in provider_sources(provider):
                 conn.execute("DELETE FROM records WHERE source=?", (source,))
 
-    def finish_sync(self, provider, old_token, token, feeds, synced, error=None):
+    def purge_workspace(self):
+        """Delete all workspace records and provider connections.
+
+        This is the backend for a 'clear all local data' option. It removes
+        every record and every connection (tokens, sync state), leaving the
+        database file and encryption key intact for a fresh start.
+        """
         with self.tx() as conn:
+            conn.execute("DELETE FROM records")
+            conn.execute("DELETE FROM connections")
+            conn.execute("DELETE FROM sync_state")
+
+    def finish_sync(self, provider, old_token, token, feeds, synced, error=None, state=None):
+        """Commit refreshed data, counts and final status in one transaction.
+
+        The whole result is published only if the connection is still the one the sync
+        started with. When ``state`` is given the sync_state row is written in the same
+        transaction, so a disconnect or reconnect cannot be followed by a stale status.
+        """
+        imported = updated = 0
+        with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             result = conn.execute("""
               UPDATE connections SET token=?, synced=COALESCE(?, synced), error=?
               WHERE provider=? AND token=?
             """, (token, synced, error, provider, old_token))
             if not result.rowcount:
-                return
+                return None
             for source, entries in feeds.items():
-                existing = conn.execute("SELECT external_id FROM records WHERE source=?", (source,)).fetchall()
+                existing = conn.execute("SELECT external_id, payload FROM records WHERE source=?", (source,)).fetchall()
+                existing_payloads = {row["external_id"]: row["payload"] for row in existing}
                 removed = [(source, row["external_id"]) for row in existing if row["external_id"] not in entries]
                 conn.executemany("DELETE FROM records WHERE source=? AND external_id=?", removed)
+                for key, record in entries.items():
+                    payload = record.model_dump_json()
+                    if key not in existing_payloads:
+                        imported += 1
+                    elif existing_payloads[key] != payload:
+                        updated += 1
                 self.upsert(conn, source, entries)
+            if state is not None:
+                self.write_sync(conn, provider, state, error, imported, updated)
+        return {"imported": imported, "updated": updated}
 
     def issue_session(self, token):
         with self.tx() as conn:
@@ -216,10 +373,89 @@ class Store:
               RETURNING verifier
             """, (digest(state), provider, digest(session), int(time.time()))).fetchone()
 
+    def recover_interrupted_syncs(self):
+        """Mark any run left in 'running' by a previous process as interrupted."""
+        with self.tx() as conn:
+            conn.execute("""
+              UPDATE sync_state SET state='error', error=?, last_finished=?
+              WHERE state='running'
+            """, ("The previous refresh was interrupted; it will retry.", datetime.now(timezone.utc).isoformat()))
+
+    def sync_states(self):
+        with self.tx() as conn:
+            rows = conn.execute("SELECT * FROM sync_state").fetchall()
+            return {row["provider"]: dict(row) for row in rows}
+
+    def sync_summary(self):
+        """Lightweight provider status for polling: no records/workspace deserialization."""
+        with self.tx() as conn:
+            connected = {row["provider"]: row["token"] for row in conn.execute("SELECT provider, token FROM connections")}
+            states = {row["provider"]: dict(row) for row in conn.execute("SELECT * FROM sync_state")}
+        return connected, states
+
+    def begin_sync(self, provider, *, expected_token=None):
+        """Claim a provider before starting browser, batch or scheduled work."""
+        with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if expected_token is not None and not conn.execute(
+                "SELECT 1 FROM connections WHERE provider=? AND token=?", (provider, expected_token)
+            ).fetchone():
+                return None
+            if conn.execute("SELECT 1 FROM sync_state WHERE provider=? AND state='running'", (provider,)).fetchone():
+                return None
+            return self.write_sync(conn, provider, "running")
+
+    @staticmethod
+    def active_attempt(conn, provider, started):
+        return conn.execute("SELECT 1 FROM sync_state WHERE provider=? AND state='running' AND last_started=?",
+                            (provider, started)).fetchone() is not None
+
+    def sync_attempt_active(self, provider, attempt, expected_token):
+        with self.tx() as conn:
+            if not self.active_attempt(conn, provider, attempt):
+                return False
+            row = conn.execute("SELECT token FROM connections WHERE provider=?", (provider,)).fetchone()
+            return bool(row and row["token"] == expected_token)
+
+    def mark_sync(self, provider, state, error=None, imported=None, updated=None, *, attempt=None):
+        with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if attempt is None or self.active_attempt(conn, provider, attempt):
+                self.write_sync(conn, provider, state, error, imported, updated)
+
+    @staticmethod
+    def write_sync(conn, provider, state, error=None, imported=None, updated=None):
+        now = datetime.now(timezone.utc).isoformat()
+        row = conn.execute("SELECT * FROM sync_state WHERE provider=?", (provider,)).fetchone()
+        started = row["last_started"] if row else None
+        finished = row["last_finished"] if row else None
+        success = row["last_success"] if row else None
+        count_imported = row["imported"] if row else 0
+        count_updated = row["updated"] if row else 0
+        if state == "running":
+            started = now
+        if state in ("success", "error", "needs_sign_in"):
+            finished = now
+        if state == "success":
+            success = now
+            if imported is not None:
+                count_imported = max(0, int(imported))
+            if updated is not None:
+                count_updated = max(0, int(updated))
+        conn.execute("""
+          INSERT INTO sync_state (provider, state, error, last_started, last_finished, last_success, imported, updated)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(provider) DO UPDATE SET state=excluded.state, error=excluded.error,
+            last_started=excluded.last_started, last_finished=excluded.last_finished,
+            last_success=excluded.last_success, imported=excluded.imported, updated=excluded.updated
+        """, (provider, state, error, started, finished, success, count_imported, count_updated))
+        return now
+
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
 def provider_sources(provider):
-    return {"google": ("google-calendar", "google-tasks"), "microsoft": ("outlook", "outlook-tasks"), "bennett": ("bennett-feed",), "camu": ("camu-feed",)}[provider]
+    return {"google": ("google-calendar", "google-tasks"), "microsoft": ("outlook", "outlook-tasks"),
+            "bennett": ("bennett-feed",), "camu": ("camu-feed", "camu-week")}[provider]

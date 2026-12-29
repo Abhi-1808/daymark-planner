@@ -30,7 +30,7 @@ The desktop OAuth callback uses the app's loopback address. Run the desktop buil
 4. Set `DAYMARK_GOOGLE_CLIENT_ID` and `DAYMARK_GOOGLE_CLIENT_SECRET` in `.env`.
 5. Restart, open **Settings → Connected accounts → Google → Connect Google**, and approve read-only access. Use **Sync now** to retry a failed import.
 
-The app requests `calendar.calendarlist.readonly`, `calendar.events.readonly`, and `tasks.readonly`. Some testing configurations expire refresh tokens and require reconnecting.
+The app requests the OpenID `openid` scope to distinguish Google accounts and clear cached records when the connected account changes. It also requests `calendar.calendarlist.readonly`, `calendar.events.readonly`, and `tasks.readonly`. Some testing configurations expire refresh tokens and require reconnecting.
 
 [Google OAuth web-server setup](https://developers.google.com/identity/protocols/oauth2/web-server) · [Google API scopes](https://developers.google.com/identity/protocols/oauth2/scopes)
 
@@ -50,11 +50,22 @@ To use email reminders, add the delegated `Mail.ReadBasic` permission, set `DAYM
 
 ## Bennett LMS and MyCamu
 
-Open the Bennett LMS calendar. If your account shows **Export calendar**, choose the course events and date range you want, then download the ICS file or copy its subscription link. In Daymark, open **Bring in your schedule → My college timetable** to paste the link or upload the file. Daymark encrypts the saved link and starts the first import. Server operators can also use `DAYMARK_BENNETT_ICS`. The link must use `https://lms.bennett.edu.in/calendar/export_execute.php` with its query string. [Bennett LMS](https://lms.bennett.edu.in/)
+In Daymark, go to **Bring in your schedule → My college timetable → Open Bennett LMS**. Sign in to Bennett in the new tab and choose your course events and date range under **Export calendar**. Copy the subscription link back to Daymark or download the ICS file and select **Bennett LMS** as the upload source. Daymark encrypts the saved link and starts the first import. Server operators can also use `DAYMARK_BENNETT_ICS`. The link must use `https://lms.bennett.edu.in/calendar/export_execute.php` with its query string. [Bennett LMS calendar export](https://lms.bennett.edu.in/calendar/export.php)
 
 [Calendar export guide](https://docs.moodle.org/en/Using_Calendar#Calendar_export)
 
-For **MyCamu**, use an authorized timetable file if you have one, or copy your classes into the CSV format below. In Settings, import it as MyCamu. For scheduled refresh, set `DAYMARK_CAMU_FILE` to the path of your CSV or ICS file on the Daymark host. Update that file when your timetable changes. This connection follows the file and does not sign into MyCamu.
+Open MyCamu from **Bring in your schedule → My college timetable** and sign in normally. Automatic MyCamu sign-in and session refresh are disabled until a supported integration is confirmed. To import classes, download an authorized ICS or CSV timetable and upload it in Daymark. For scheduled refresh from a local file, configure `DAYMARK_CAMU_FILE`; Daymark preserves previously imported data if a file refresh fails.
+
+For Bennett LMS browser sign-in, install the optional desktop requirements and Chromium in the Daymark virtual environment:
+
+```bash
+python -m pip install -r requirements-desktop.txt
+python -m playwright install chromium
+```
+
+The standard `requirements.txt` does not include Playwright.
+
+The previous experimental MyCamu session-refresh path used undocumented endpoints and has been disabled. Existing timetable records are retained, but they will not refresh from a saved MyCamu session. Use an authorized ICS or CSV upload, or set `DAYMARK_CAMU_FILE` for scheduled refresh from a local file. [MyCamu](https://www.mycamu.co.in/)
 
 Automatic sync defaults to five minutes. `DAYMARK_SYNC_SECONDS=0` disables scheduled refresh and leaves **Sync now** available. Outlook, Google Calendar, and recurring ICS imports use a rolling window from 60 days back through the next 365 days. A new successful sync replaces each provider's previous snapshot. A failed sync preserves the last data and displays the error in Settings.
 
