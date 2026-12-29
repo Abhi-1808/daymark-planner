@@ -121,6 +121,28 @@ class Store:
                 snapshot["connections"] = {row["provider"]: dict(row) for row in rows}
             return snapshot
 
+    def revision(self):
+        """Cheap change token for polling: no record payload deserialization.
+
+        Hashes record identity/modification stamps plus connection and sync
+        metadata so the client can skip a full workspace fetch when nothing
+        changed. Mirrors ``read_snapshot``'s revision inputs exactly.
+        """
+        with self.tx() as conn:
+            conn.execute("BEGIN")
+            preferences = conn.execute("SELECT payload FROM preferences WHERE id = 1").fetchone()
+            records = conn.execute("SELECT id, modified FROM records ORDER BY modified, id").fetchall()
+            dismissed = conn.execute("SELECT * FROM dismissed").fetchall()
+            connections = conn.execute("SELECT provider, token, synced, error FROM connections").fetchall()
+            states = conn.execute("SELECT provider, state, error, last_finished, imported, updated FROM sync_state").fetchall()
+            return digest(json.dumps([
+                preferences["payload"] if preferences else "",
+                [(row["id"], row["modified"]) for row in records],
+                [tuple(row) for row in dismissed],
+                [(row["provider"], row["token"], row["synced"], row["error"]) for row in connections],
+                [tuple(row) for row in states],
+            ]))
+
     def read_snapshot(self, conn):
         preferences = conn.execute("SELECT payload FROM preferences WHERE id = 1").fetchone()
         records = conn.execute("SELECT * FROM records ORDER BY modified, id").fetchall()

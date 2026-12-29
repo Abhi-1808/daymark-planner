@@ -149,9 +149,12 @@ export function App() {
     toastTimer.current = setTimeout(() => setToast(null), 5000)
   }, [])
 
+  const lastRevision = useRef('')
+
   const lockWorkspace = useCallback(async (message = '') => {
     visible.current = null
     cacheDate.current = 0
+    lastRevision.current = ''
     setWorkspace(null)
     setLocked(true)
     setOffline(0)
@@ -167,6 +170,7 @@ export function App() {
     try {
       const data = await api('/api/workspace')
       if (id !== reqId.current) return
+      lastRevision.current = data.revision_token || ''
       const changed = visible.current?.revision !== data.revision || visible.current?.protected !== data.protected || visible.current?.outlook_mail !== data.outlook_mail ||
         JSON.stringify(visible.current?.connections) !== JSON.stringify(data.connections)
       if (data.protected) {
@@ -209,6 +213,21 @@ export function App() {
     }
   }, [lockWorkspace])
 
+  // Cheap poll: ask only for the revision token and pull the full workspace
+  // only when it changed. Keeps the 30-second interval light on big workspaces.
+  const poll = useCallback(async () => {
+    if (!visible.current || document.hidden) return
+    try {
+      const { revision } = await api('/api/workspace/revision')
+      if (revision !== lastRevision.current) {
+        lastRevision.current = revision
+        await refresh()
+      }
+    } catch {
+      // A transient poll failure is ignored; the next tick or a reconnect retries.
+    }
+  }, [refresh])
+
   useEffect(() => {
     const query = new URLSearchParams(location.search)
     const connection = query.get('connection')
@@ -234,7 +253,7 @@ export function App() {
       } else void refresh()
     }
     void refresh()
-    const timer = setInterval(() => { setNow(Date.now()); foreground() }, 30000)
+    const timer = setInterval(() => { setNow(Date.now()); void poll() }, 30000)
     window.addEventListener('hashchange', hash)
     window.addEventListener('beforeinstallprompt', onInstall)
     window.addEventListener('keydown', onKey)
@@ -250,15 +269,15 @@ export function App() {
       window.removeEventListener('offline', disconnected)
       document.removeEventListener('visibilitychange', foreground)
     }
-  }, [lockWorkspace, notify, refresh])
+  }, [lockWorkspace, notify, poll, refresh])
 
   const awaitingImport = Object.values(workspace?.connections || {}).some(connection => connection.state === 'importing')
   useEffect(() => {
     if (!canEdit || !awaitingImport || !['connect', 'settings'].includes(page)) return
-    const timer = setInterval(() => { if (!document.hidden) void refresh() }, 2000)
+    const timer = setInterval(() => { if (!document.hidden) void poll() }, 2000)
     const stop = setTimeout(() => clearInterval(timer), 30000)
     return () => { clearInterval(timer); clearTimeout(stop) }
-  }, [awaitingImport, canEdit, page, refresh])
+  }, [awaitingImport, canEdit, page, poll])
 
   useEffect(() => {
     if (workspace && !offline) void remind(records, zone, now)

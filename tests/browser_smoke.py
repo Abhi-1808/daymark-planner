@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -539,21 +540,32 @@ def classic_outlook(browser, url):
 def serve(password=""):
     port = free_port()
     url = f"http://localhost:{port}"
-    with tempfile.TemporaryDirectory() as temp:
-        env = {**os.environ, "DAYMARK_ORIGIN": url, "DAYMARK_DB": str(Path(temp) / "smoke.sqlite3"),
-               "DISPLAY": os.getenv("DISPLAY") or ":99",
-               "DAYMARK_PASSWORD": password, "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "", "DAYMARK_BENNETT_ICS": "",
-               "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": "", "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "",
-                "DAYMARK_MICROSOFT_CLIENT_ID": "", "DAYMARK_MICROSOFT_CLIENT_SECRET": "",
-                "DAYMARK_MICROSOFT_DESKTOP_CLIENT_FILE": ""}
-        server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
-                                   "--port", str(port), "--no-access-log"], cwd=ROOT, env=env)
-        try:
-            wait_for_server(url, server)
-            yield url
-        finally:
-            server.terminate()
-            server.wait(timeout=8)
+    # On Windows the uvicorn process can hold sqlite's .lock/.wal briefly after
+    # terminate(); use ignore_cleanup_errors so a transient lock does not fail
+    # the run after everything passed.
+    temp = tempfile.mkdtemp(prefix="daymark-smoke-")
+    env = {**os.environ, "DAYMARK_ORIGIN": url, "DAYMARK_DB": str(Path(temp) / "smoke.sqlite3"),
+           "DISPLAY": os.getenv("DISPLAY") or ":99",
+           "DAYMARK_PASSWORD": password, "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "", "DAYMARK_BENNETT_ICS": "",
+           "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": "", "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "",
+            "DAYMARK_MICROSOFT_CLIENT_ID": "", "DAYMARK_MICROSOFT_CLIENT_SECRET": "",
+            "DAYMARK_MICROSOFT_DESKTOP_CLIENT_FILE": ""}
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
+                               "--port", str(port), "--no-access-log"], cwd=ROOT, env=env)
+    try:
+        wait_for_server(url, server)
+        yield url
+    finally:
+        server.terminate()
+        server.wait(timeout=8)
+        for _ in range(10):
+            try:
+                shutil.rmtree(temp, ignore_errors=False)
+                break
+            except PermissionError:
+                time.sleep(0.2)
+        else:
+            shutil.rmtree(temp, ignore_errors=True)
 
 
 def main():

@@ -1172,3 +1172,20 @@ class AuditRegressionTests(unittest.TestCase):
             workspace = client.get("/api/workspace").json()["connections"]["bennett"]
             self.assertFalse(bennett["connected"])
             self.assertFalse(workspace["connected"])
+
+    def test_workspace_revision_token_is_lightweight_and_changes_with_data(self):
+        with self.client() as client:
+            first = client.get("/api/workspace/revision")
+            self.assertEqual(first.status_code, 200)
+            token = first.json()["revision"]
+            # Revision payload carries only the token, never record bodies.
+            self.assertEqual(set(first.json()), {"revision"})
+            # The token matches the full workspace so the client can skip a fetch.
+            workspace = client.get("/api/workspace").json()
+            self.assertEqual(workspace["revision_token"], token)
+            # Adding a record changes the token; an unchanged read does not.
+            client.post("/api/records", json={"kind": "task", "title": "Changed"})
+            after = client.get("/api/workspace/revision").json()["revision"]
+            self.assertNotEqual(after, token)
+            self.assertEqual(client.get("/api/workspace/revision").json()["revision"], after)
+            self.assertEqual(client.get("/api/workspace").json()["revision_token"], after)

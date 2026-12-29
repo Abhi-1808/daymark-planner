@@ -222,6 +222,16 @@ def create_app(config=None, transport=None):
             result["camu"]["notice"] = CAMU_DISABLED_MESSAGE
         return result
 
+    @app.get("/api/workspace/revision", dependencies=secure)
+    def workspace_revision():
+        """Lightweight poll: a change token without record payloads.
+
+        The client compares this against its cached token and only requests the
+        full `/api/workspace` when it changed. Keeps the 30-second poll cheap on
+        large workspaces (records, connections, sync state all folded in).
+        """
+        return {"revision": store.revision()}
+
     @app.get("/api/workspace", dependencies=secure)
     def workspace(request: Request):
         snapshot = store.snapshot(with_connections=True)
@@ -240,7 +250,8 @@ def create_app(config=None, transport=None):
             "supported": False, "installed": False,
         }
         connections["microsoft"]["graph_available"] = providers.oauth_available("microsoft")
-        return {**snapshot, "connections": connections, "protected": bool(cfg.password), "outlook_mail": cfg.microsoft_mail}
+        return {**snapshot, "connections": connections, "protected": bool(cfg.password), "outlook_mail": cfg.microsoft_mail,
+                "revision_token": store.revision()}
 
     @app.post("/api/records", status_code=201, dependencies=secure)
     def create(body: Record):
