@@ -224,10 +224,20 @@ export function App() {
         // failed refresh (e.g. transient error) is retried on the next poll.
         await refresh()
       }
-    } catch {
-      // A transient poll failure is ignored; the next tick or a reconnect retries.
+    } catch (error) {
+      if (error.status === 401) {
+        // The session was revoked (another tab signed out, or the server
+        // rotated sessions). Lock immediately, even for unprotected workspaces,
+        // so a revoked credential never keeps showing cached private data.
+        await lockWorkspace()
+      } else if (visible.current?.protected || isProtectedCache()) {
+        // Lost the server connection while holding a protected workspace:
+        // lock rather than keep serving private data from memory.
+        await lockWorkspace(privateOfflineMessage)
+      }
+      // Otherwise: a transient poll failure is ignored; the next tick retries.
     }
-  }, [refresh])
+  }, [lockWorkspace, refresh])
 
   useEffect(() => {
     const query = new URLSearchParams(location.search)

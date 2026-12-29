@@ -331,6 +331,47 @@ def protected_login(browser, url, password, width, height):
     context.close()
 
 
+def protected_revocation(browser, url, password):
+    """A protected tab must lock when its session is revoked elsewhere."""
+    context = browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="dark")
+    page = context.new_page()
+    page.goto(url + "/#study")
+    cover = page.get_by_role("heading", name="Plan study time")
+    cover.wait_for()
+    page.get_by_role("button", name="Log in", exact=True).click()
+    page.get_by_label("Workspace password").fill(password)
+    page.get_by_role("button", name="Log in", exact=True).click()
+    calendar = page.get_by_role("heading", name="Calendar", exact=True)
+    skip = page.get_by_role("button", name="Skip for now")
+    expect(calendar.or_(skip).first).to_be_visible()
+    if skip.is_visible():
+        skip.click()
+    expect(calendar).to_be_visible()
+    if page.get_by_role("button", name="Load sample data").count():
+        page.get_by_role("button", name="Load sample data").click()
+    # Simulate the session being revoked elsewhere, then poke a visible refresh.
+    assert page.evaluate("""async () => {
+      const response = await fetch('/api/logout', {method: 'POST'});
+      return response.ok;
+    }""")
+    page.evaluate("""() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    }""")
+    expect(cover).to_be_visible()
+    expect(calendar).to_have_count(0)
+    assert page.evaluate("""async () => new Promise(resolve => {
+      const open = indexedDB.open('daymark-view', 1);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('workspace', 'readonly');
+        const result = tx.objectStore('workspace').get('snapshot');
+        tx.oncomplete = () => { db.close(); resolve(!result.result); };
+      };
+    })""")
+    context.close()
+
+
 def school_windows(browser):
     sys.path.insert(0, str(ROOT))
     from backend.campus import BENNETT, CAMU, wait_for_camu_session, wait_for_export
@@ -589,6 +630,7 @@ def main():
             with serve(password) as url:
                 for width, height in [(1366, 900), (820, 1180), (390, 844)]:
                     protected_login(browser, url, password, width, height)
+                protected_revocation(browser, url, password)
         finally:
             browser.close()
     print("Chromium desktop, tablet, mobile, onboarding, login and offline workflows passed.")
