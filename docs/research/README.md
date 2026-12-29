@@ -25,6 +25,7 @@ session files were committed.
 
 ## Documents in this repository
 
+- [`../roadmap.md`](../roadmap.md) — phased recovery roadmap (investigation → beta).
 - [`../release-status.md`](../release-status.md) — current state and the
   ready-to-file GitHub issue backlog.
 - [`../architecture.md`](../architecture.md) — consolidated architecture overview.
