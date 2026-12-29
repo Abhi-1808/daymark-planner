@@ -8,7 +8,7 @@ what to run, how to test without real accounts, and how to report a defect.
 Install the developer requirements and the Chromium test browser:
 
 ```bash
-python -m pip install -r requirements-dev.txt
+python -m pip install --require-hashes -r requirements-dev.lock
 python -m playwright install chromium
 npm --prefix frontend ci --include=dev
 npm --prefix frontend run build
@@ -59,16 +59,20 @@ Run the same dependency checks CI runs, against the locked versions:
 ```bash
 # Python runtime dependencies (hash-locked)
 python -m pip_audit -r requirements.lock --progress-spinner off
+python -m pip_audit -r requirements-desktop.lock --progress-spinner off
+python -m pip_audit -r requirements-dev.lock --progress-spinner off
 
 # Frontend production and full dependency trees
 npm --prefix frontend audit --audit-level=high
 npm --prefix frontend audit
 ```
 
-Regenerate `requirements.lock` after editing `requirements.txt`:
+Regenerate the locks after editing their corresponding input files:
 
 ```bash
 python -m piptools compile --generate-hashes --strip-extras --output-file requirements.lock requirements.txt
+python -m piptools compile --generate-hashes --strip-extras --output-file requirements-desktop.lock requirements-desktop.txt
+python -m piptools compile --generate-hashes --strip-extras --output-file requirements-dev.lock requirements-dev.txt
 ```
 
 ## Reporting a defect

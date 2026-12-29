@@ -33,9 +33,11 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: |
+            requirements*.txt
+            requirements*.lock
       - name: Install backend and browser dependencies
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+        run: python -m pip install --require-hashes -r requirements-dev.lock
       - name: Install the synthetic test browser
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -46,7 +48,10 @@ jobs:
       - name: Check API and connectors
         run: python -m unittest discover -s tests -p 'test_*.py' -v
       - name: Audit Python dependencies
-        run: python -m pip_audit -r requirements.lock --progress-spinner off
+        run: |
+          python -m pip_audit -r requirements.lock --progress-spinner off
+          python -m pip_audit -r requirements-desktop.lock --progress-spinner off
+          python -m pip_audit -r requirements-dev.lock --progress-spinner off
       - name: Check and build the frontend
         run: |
           npm --prefix frontend ci --include=dev
@@ -81,6 +86,8 @@ jobs:
           flutter pub get
           flutter analyze --no-pub
           flutter test --no-pub
+      - name: Install the pinned Android NDK
+        run: sdkmanager --install "ndk;28.2.13676358"
       - name: Build an Android debug APK
         run: flutter build apk --debug --target-platform android-arm64 --no-pub
 

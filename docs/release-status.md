@@ -1,209 +1,111 @@
-# Daymark — release status and issue backlog
+# Daymark — release status
 
-Last updated: 2026-12-29 · branch `recover-connectors`
+Last verified: 2026-12-29 · branch `recover-connectors`
 
-This is the working source of truth for what is done, what is not, and what
-remains before a private beta with real student accounts. Each open item maps
-to a GitHub issue to be filed from this document.
+This page tracks beta readiness. Completed code work is separated from work
+that still needs provider access, a packaging decision, or physical hardware.
+Open blockers are tracked in the linked GitHub issues.
 
----
+## Latest local verification
 
-## Verification (current committed state)
+| Check | Result |
+| --- | --- |
+| Backend, connector and release-safety tests | **71 passed** |
+| Frontend tests | **11 passed** |
+| Frontend production build | Passed with Vite 7.3.8 after `npm ci` |
+| Chromium browser smoke | Passed |
+| Python dependency audit | No known vulnerabilities in the runtime and desktop locks |
+| Frontend dependency audit | No known vulnerabilities |
+| Android debug APK (local machine) | Blocked: NDK `28.2.13676358` is missing; the installed SDK CLI could not resolve the package |
 
-| Check                                             | Result                |
-| ------------------------------------------------- | --------------------- |
-| Backend test suite (`unittest discover -s tests`) | **70 passed**         |
-| Frontend tests (`npm --prefix frontend test`)     | **11 passed**         |
-| Frontend production build                         | Passed                |
-| Chromium browser smoke (`tests/browser_smoke.py`) | Passed                |
-| `git diff --check`                                | Clean                 |
-| Working tree                                      | Clean (all committed) |
+CI now explicitly requests the pinned Android NDK before building. The local
+device list contains no Android device, so physical-device testing remains
+open. No provider live-account verification was performed in this check.
 
----
+## Completed backlog items
 
-## ✅ Done
+| # | Status | Work |
+| --- | --- | --- |
+| 1 | Done | Provider snapshot response validation preserves prior data on malformed or incomplete responses. |
+| 2 | Done | File import preview and explicit merge/replace reconciliation are revision-bound and range-scoped. |
+| 3 | Done | Purge removes workspace records, connections, sync state, sessions, OAuth state and preferences; protected tabs are invalidated. Purge is documented as logical deletion, not secure erase. |
+| 4 | Done | Durable sync-attempt ownership prevents stale runs from overwriting newer snapshots. |
+| 9 | Done | Web runtime, desktop runtime, and developer/test Python dependencies are hash-locked and audited in CI; frontend dependencies are audited in CI. |
+| 10 | Done | Obsolete MyCamu architecture reports were removed; the ADR and architecture note are authoritative. |
+| 11 | Done | Revision-token polling avoids repeatedly transferring full workspaces; status and authentication failures have explicit UI handling. |
+| 12 | Done | Issue templates, tester guide and changelog are present. |
 
-### Repository governance and safety
+Repository governance, contributor guidance, CSV export formula escaping,
+backup/restore, offline-cache protections and session-revocation handling are
+also implemented.
 
-- `main` branch protection active: direct pushes, force pushes, and branch
-  deletion blocked; pull requests and owner review required.
-- `.github/CODEOWNERS` assigns all reviews to the maintainer.
-- `COPYRIGHT.md` reserves rights over original Daymark work (no OSS license).
-- `CONTRIBUTING.md` documents the contribution and review process.
-- `README.md` updated for the supported sources and contributor setup.
+## How a refresh reaches the calendar
 
-### Security and data integrity (beta audit P0 fixes)
+The connector fetches a source snapshot, validates it before publishing, and
+commits records, token updates, sync status and the revision together. Failed
+or incomplete responses leave the previous snapshot available.
 
-- **CSV formula injection** — every exported string field is escaped
-  (`needs_apostrophe_escape`), not just titles; import→export round-trips
-  stay stable. Regression tests in `tests/test_export_safety.py`.
-- **Malformed Google response** no longer deletes existing records — provider
-  snapshots are validated before publish; invalid/incomplete pages preserve
-  the previous data set and report an error.
-- **Week imports no longer silently remove the previous week** — reconciliation
-  is week/range scoped with explicit merge vs replace; preview shows additions,
-  changes and removals.
-- **Competing sync attempts** cannot overwrite newer data — durable attempt
-  identity is required at every completion; interrupted runs are recovered on
-  startup; single-process workspace lock guards the backend.
-- **Purge/logout** fully clears private local state — records, connections,
-  sync state, sessions, OAuth states and preferences.
-- **Backup and restore** — versioned `WorkspaceBackup` preserves editable
-  record IDs and relationships; provider credentials are excluded.
-- **Offline cache gating** — protected workspaces clear the browser snapshot
-  on sign-out and are not persisted to IndexedDB.
-- **Session revocation locks protected tabs** — a poll or focus refresh that
-  receives 401 locks the workspace immediately; a lost connection while
-  holding a protected workspace also locks rather than serving cached private
-  data.
-- **Purge is documented as logical deletion** with a device-handoff procedure
-  (delete the data folder and token key, clear browser site data, revoke
-  provider access).
-- **Reproducible dependency auditing** — `pip-audit` on the hash-locked
-  requirements in CI, `npm audit` for the frontend; commands in docs/testing.md.
+```mermaid
+flowchart TD
+    A[Scheduled or user-requested refresh] --> B[Provider connector]
+    B --> C{Response complete and valid?}
+    C -- No --> D[Save safe error; keep prior snapshot]
+    C -- Yes --> E[Check durable sync-attempt ownership]
+    E --> F{Attempt still owns source?}
+    F -- No --> D
+    F -- Yes --> G[Atomically publish records, token and status]
+    G --> H[Advance workspace revision]
+    H --> I[Browser sees revision change]
+    I --> J[Fetch updated workspace]
+    J --> K[Render current schedule]
+    D --> L[Show connection status; retain previous schedule]
+```
 
-### Connections
+## Beta go/no-go path
 
-- **Bennett LMS** — browser sign-in live-verified working (Moodle dropdown
-  selector fix); feed link or ICS fallback also works.
-- **Google Calendar and Tasks** — Desktop OAuth with refresh; account-swap
-  protection compares the OpenID subject.
-- **Microsoft Outlook calendar and To Do** — public-client OAuth (authorization
-  code + PKCE, no client secret on localhost); confidential HTTPS server mode
-  preserved.
-- **Classic Outlook (Windows)** — COM reader for local calendar and Tasks,
-  tested with synthetic responses.
-- **MyCamu** — direct automatic sign-in remains disabled (provider restriction
-  and private/undocumented endpoints); authorized ICS/CSV import and the
-  school Outlook calendar path remain available.
+The beta must advertise only integrations that have been verified for its
+distribution target. MyCamu's automatic path is not a supported connector;
+authorized file imports remain available.
 
-### Tests and tooling
+```mermaid
+flowchart TD
+    A[Choose beta scope] --> B{Automatic MyCamu refresh promised?}
+    B -- Yes --> C[Wait for approved API, ICS or M365 feed]
+    C --> D[Verify completeness, changes and revocation live]
+    B -- No --> E[Document authorized ICS/CSV and calendar fallbacks]
+    D --> F{Windows installer ready?}
+    E --> F
+    F -- No --> G[No Windows installer distribution]
+    F -- Yes --> H[Clean-profile install and upgrade checks]
+    H --> I{Advertised provider live-verified?}
+    I -- No --> J[Exclude or label provider unverified]
+    I -- Yes --> K[Publish beta for verified platforms]
+```
 
-- 71 backend tests, 11 frontend tests, browser smoke (including protected-tab
-  revocation), production build.
-- Vite upgraded to 7.3.8 (fixes the critical dev-server advisory).
-- CI updated to run the full backend + browser suite on Windows as well as
-  Linux, plus a Python dependency audit.
+## Remaining work
 
----
+| # | Priority | Status | Blocker / next step |
+| --- | --- | --- | --- |
+| 5 | P0 if automatic MyCamu is required | Blocked — [issue #3](https://github.com/Abhi-1808/daymark-planner/issues/3) | Obtain a provider-approved student API, personal ICS subscription, or confirmation of a complete M365 timetable. Do not bypass portal restrictions. Until then use authorized imports or confirmed calendar sources. |
+| 6 | P1 | Not implemented — [issue #4](https://github.com/Abhi-1808/daymark-planner/issues/4) | Choose and build a Windows installer, bundle the app/runtime and publisher-owned public OAuth metadata, add CI packaging, and clean-profile install/uninstall tests. |
+| 7 | P1 | Pending — [issue #1](https://github.com/Abhi-1808/daymark-planner/issues/1) | Verify Microsoft Graph, Google, Classic Outlook and Bennett behavior with consenting real accounts, including restart, refresh, account switch, cancellation and revocation. |
+| 8 | P1 if Android is in scope | Partially blocked — [issue #2](https://github.com/Abhi-1808/daymark-planner/issues/2) | CI now explicitly installs NDK `28.2.13676358`; the local SDK package source did not resolve it, and real-device smoke testing still needs an Android device. |
 
-## ❌ Not done / blocked
+## Beta release gates
 
-### MyCamu automatic timetable import (release gate)
+- Decide whether the beta promises automatic MyCamu timetable refresh. If yes,
+  do not release that claim until issue #3 is resolved and live-verified.
+- Do not distribute a Windows installer until issue #4 has a clean-profile
+  install test and release metadata is packaged without confidential secrets.
+- Complete issue #1 for each provider advertised as beta-supported. Keep
+  unverified integrations clearly identified as unverified.
+- If an Android build is distributed, complete issue #2 on a physical device.
+- Publish release notes, supported-platform/setup instructions, privacy and
+  purge limitations, and a way for beta testers to report defects.
 
-- No supported, provider-approved way to sign in and auto-import a MyCamu
-  timetable. The browser flow is blocked by the portal ("Developer tools not
-  allowed"); the password/OTP flow uses undocumented endpoints that do not
-  match Microsoft SSO.
-- **Needed:** a Bennett/Camu-approved student timetable API, an ICS
-  subscription, or confirmation that the timetable is published to the
-  student's Microsoft 365 calendar.
+## Issue mapping
 
-### Single-click Windows installer
+The original numbered backlog maps to current status as follows:
 
-- No packaged installer, launcher, updater, or Windows CI packaging job.
-- **Needed:** bundle the built frontend, runtime, dependencies, and
-  publisher-owned OAuth metadata so students install and consent without
-  entering API keys or client secrets.
-
-### Real-account live verification (pending)
-
-- Microsoft Graph public-client sign-in — needs an Entra app registration
-  (localhost callback) and admin consent if the Bennett tenant requires it.
-- Classic Outlook reader — needs a live run against the selected profile.
-- Bennett — a live account with a current deadline (the earlier live check
-  imported 0 items).
-- MyCamu — blocked on the supported integration above.
-
-### Android
-
-- Debug APK build fails: Android SDK NDK 28.2.13676358 missing.
-- No real-device smoke test yet.
-
-### Dependency and release hygiene
-
-- Python dependencies lack a hash-locked release environment; periodic
-  dependency updates and audits still recommended.
-
-### Documentation
-
-- The stale architecture reports (`docs/camu-architecture-report.*`) were removed;
-  `docs/camu-architecture.md` and the ADR are the current source of truth.
-
----
-
-## 📋 Issue backlog (ready to file on GitHub)
-
-Copy each block into a GitHub issue. Labels suggested in brackets.
-
-### P0 — real-account beta blockers
-
-**1. [data-integrity] Validate provider responses before publishing snapshots**
-Google/Microsoft sync must validate the response contract (pagination, item
-shapes) and preserve previous records on malformed or incomplete pages.
-Status: implemented and tested; keep open until a live provider run confirms
-behavior against real responses.
-
-**2. [data-integrity] Week-scoped import reconciliation with preview**
-Importing consecutive timetable weeks must not silently remove earlier weeks.
-Merge vs replace must be explicit; preview must show additions, changes and
-removals and bind to the workspace revision.
-Status: implemented and tested; keep open until UI preview is exercised in a
-live browser session.
-
-**3. [privacy] Purge and logout must clear all private local state**
-Logout/purge must delete records, connections, sync state, sessions, OAuth
-states and preferences, and invalidate other authenticated tabs.
-Status: implemented and tested.
-
-**4. [sync] Durable sync-attempt ownership**
-Competing sync attempts (including across process restart) must not overwrite
-newer data. Requires attempt identity at every completion and single-process
-workspace ownership.
-Status: implemented and tested.
-
-**5. [MyCamu] Supported automatic timetable integration (release gate)**
-Direct automatic MyCamu sign-in is disabled. Establish a provider-approved
-student timetable API, ICS subscription, or M365-published timetable.
-Until then, authorized ICS/CSV import is the supported path.
-Status: blocked — needs provider/institution engagement.
-
-### P1 — beta quality and engineering
-
-**6. [packaging] Single-click Windows installer**
-Create a clean Windows installation package with the built frontend, runtime,
-dependencies, launcher, and publisher-owned OAuth metadata; add Windows CI
-packaging and clean-profile verification.
-Status: not started.
-
-**7. [testing] Real-account verification matrix**
-Verify Google, Microsoft Graph, Classic Outlook, and Bennett with consenting
-accounts across restart, including cancellations, changes and revocation.
-Status: pending credentials/consent.
-
-**8. [android] Fix Android debug APK build and device smoke**
-Install the required Android NDK, fix the debug build, and run a real-device
-smoke test (including browser handoff and protected offline behavior).
-Status: blocked on NDK.
-
-**9. [deps] Hash-locked release environment and dependency audits**
-Produce a hash-locked Python release environment, upgrade pip, and run
-periodic dependency audits.
-Status: not started.
-
-**10. [docs] Revise architecture reports to match final MyCamu decision**
-The stale `docs/camu-architecture-report.html/.pdf` (which recommended
-session-paste and direct-credential options) were removed; the current
-`docs/camu-architecture.md` and ADR carry the final decision.
-Status: done.
-
-**11. [ux] Large-workspace polling and status clarity**
-Add lightweight revision/status polling instead of full-workspace refresh;
-make setup-needed, empty result, missing scope, connection failure and
-sign-in expiry distinct in the UI.
-Status: partially done (status distinctions); polling pending.
-
-**12. [docs] Issue templates, tester guide, release notes**
-Add issue templates, a tester guide with the sample-data workflow, and release
-notes for the private beta.
-Status: not started.
+- Completed: 1–4, 9–12.
+- Open GitHub issues: 5 → #3, 6 → #4, 7 → #1, 8 → #2.

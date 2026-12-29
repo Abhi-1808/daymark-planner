@@ -15,7 +15,7 @@ git clone https://github.com/Abhi-1808/daymark-planner.git
 cd daymark-planner
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-desktop.txt
+python -m pip install --require-hashes -r requirements-desktop.lock
 python -m playwright install chromium
 npm --prefix frontend ci --include=dev
 npm --prefix frontend run build
@@ -82,7 +82,7 @@ A supported browser can reopen an unprotected local workspace in read-only mode 
 The FastAPI backend is in `backend/`, the React and Tailwind interface is in `frontend/`, and the Flutter Android client is in `mobile/`.
 
 ```bash
-python -m pip install -r requirements-dev.txt
+python -m pip install --require-hashes -r requirements-dev.lock
 python -m playwright install chromium
 python -m unittest discover -s tests -p 'test_*.py' -v
 npm --prefix frontend ci --include=dev

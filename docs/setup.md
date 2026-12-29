@@ -12,7 +12,7 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 
 Keep `.env` private. Keep the encryption key with any private database backup if you want to restore existing connections. If the key is lost, reconnect the providers with a new key. Desktop installations generate a local key for OAuth and calendar subscriptions. Students sign in through the relevant provider and grant consent. They do not need API keys or OAuth client secrets. A developer reviewing an unconfigured checkout can use the sample workspace and synthetic provider tests.
 
-For a reproducible, hash-locked runtime environment, install from `requirements.lock` instead of `requirements.txt` (`python -m pip install --require-hashes -r requirements.lock`). The lock file pins exact versions with SHA-256 hashes; regenerate it after changing `requirements.txt` with `python -m piptools compile --generate-hashes --strip-extras --output-file requirements.lock requirements.txt`.
+For a reproducible, hash-locked web runtime, install from `requirements.lock` (`python -m pip install --require-hashes -r requirements.lock`). Desktop installs should use `requirements-desktop.lock`; developer/test installs should use `requirements-dev.lock`. These lock files pin exact versions with SHA-256 hashes. Regeneration commands are in the [testing guide](testing.md#dependency-auditing).
 
 ## Google Calendar and Tasks
 
@@ -69,7 +69,7 @@ To use email reminders, add the delegated `Mail.ReadBasic` permission, set `DAYM
 
 ### Classic Outlook on Windows
 
-If the university requires administrator approval for Graph, Daymark also supports the documented Classic Outlook desktop object model. Install the desktop requirements (`python -m pip install -r requirements-desktop.txt`), open **Classic Outlook for Windows**, and sign in to your Bennett account using Outlook itself. In Daymark's connected accounts choose **Connect Classic Outlook**. If multiple Bennett accounts are open, select the email address to import. Keep Outlook open for automatic refresh. Any Outlook access prompt must be handled in Outlook.
+If the university requires administrator approval for Graph, Daymark also supports the documented Classic Outlook desktop object model. Install the desktop dependencies from the hash-locked `requirements-desktop.lock`, open **Classic Outlook for Windows**, and sign in to your Bennett account using Outlook itself. In Daymark's connected accounts choose **Connect Classic Outlook**. If multiple Bennett accounts are open, select the email address to import. Keep Outlook open for automatic refresh. Any Outlook access prompt must be handled in Outlook.
 
 This imports the selected profile's default calendar and local Outlook Tasks folder when available. It does not guarantee access to every Microsoft To Do cloud list or to shared calendar folders. Email headers are optional and read on demand. New Outlook for Windows does not support the Outlook Object Model. [Microsoft's Outlook feature comparison](https://support.microsoft.com/en-us/outlook/getstarted/feature-comparison-between-new-outlook-and-classic-outlook)
 
@@ -82,7 +82,7 @@ This imports the selected profile's default calendar and local Outlook Tasks fol
 For local desktop sign-in, install the optional desktop requirements and Chromium in the Daymark virtual environment:
 
 ```bash
-python -m pip install -r requirements-desktop.txt
+python -m pip install --require-hashes -r requirements-desktop.lock
 python -m playwright install chromium
 ```
 
