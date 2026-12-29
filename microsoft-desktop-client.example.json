@@ -1,0 +1,5 @@
+{
+  "client_id": "REPLACE_WITH_REGISTERED_APPLICATION_CLIENT_ID",
+  "tenant": "organizations",
+  "shared_calendars": false
+}
