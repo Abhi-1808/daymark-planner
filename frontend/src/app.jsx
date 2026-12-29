@@ -3,7 +3,7 @@ import {
   ArrowRight, BookOpen, CalendarDays, CalendarPlus, Check, ChevronDown, CircleHelp, ClipboardList,
   CloudOff, Command, CopyCheck, Moon, Plus, Search, Settings2, Sun, Sunrise, X, Zap,
 } from 'lucide-react'
-import { api, clearCache, readCache, writeCache } from './api.js'
+import { allowCache, api, isProtectedCache, protectCache, readCache, writeCache } from './api.js'
 import { applyTheme, colorMode, remember, remind, setting } from './device.js'
 import { Cover } from './cover.jsx'
 import { CalendarView } from './calendar.jsx'
@@ -23,6 +23,7 @@ const pages = {
   study: { label: 'Study', icon: BookOpen },
   settings: { label: 'Settings', icon: Settings2 },
 }
+const privateOfflineMessage = 'Connect to the Daymark server to open this private workspace.'
 const getPage = () => {
   const route = location.hash.slice(1)
   return route === 'connect' || Object.hasOwn(pages, route) ? route : 'calendar'
@@ -148,7 +149,7 @@ export function App() {
     toastTimer.current = setTimeout(() => setToast(null), 5000)
   }, [])
 
-  const lockWorkspace = useCallback(async () => {
+  const lockWorkspace = useCallback(async (message = '') => {
     visible.current = null
     cacheDate.current = 0
     setWorkspace(null)
@@ -157,8 +158,8 @@ export function App() {
     setDialog(null)
     setMenu(false)
     setToast(null)
-    setLoadingError('')
-    await clearCache()
+    setLoadingError(message)
+    await protectCache()
   }, [])
 
   const refresh = useCallback(async () => {
@@ -166,11 +167,18 @@ export function App() {
     try {
       const data = await api('/api/workspace')
       if (id !== reqId.current) return
-      const changed = visible.current?.revision !== data.revision || visible.current?.outlook_mail !== data.outlook_mail ||
+      const changed = visible.current?.revision !== data.revision || visible.current?.protected !== data.protected || visible.current?.outlook_mail !== data.outlook_mail ||
         JSON.stringify(visible.current?.connections) !== JSON.stringify(data.connections)
-      if (changed || !cacheDate.current || Date.now() - cacheDate.current > 60000) {
-        cacheDate.current = Date.now()
-        void writeCache(data)
+      if (data.protected) {
+        cacheDate.current = 0
+        await protectCache()
+        if (id !== reqId.current) return
+      } else {
+        allowCache()
+        if (changed || !cacheDate.current || Date.now() - cacheDate.current > 60000) {
+          cacheDate.current = Date.now()
+          void writeCache(data)
+        }
       }
       visible.current = data
       setWorkspace(current => !current || changed ? data : current)
@@ -182,10 +190,14 @@ export function App() {
       if (id !== reqId.current) return
       if (error.status === 401) {
         await lockWorkspace()
+      } else if (visible.current?.protected || isProtectedCache()) {
+        await lockWorkspace(privateOfflineMessage)
       } else {
         const cached = await readCache()
         if (id !== reqId.current) return
-        if (cached?.workspace) {
+        if (isProtectedCache()) {
+          await lockWorkspace(privateOfflineMessage)
+        } else if (cached?.workspace) {
           visible.current = cached.workspace
           setWorkspace(cached.workspace); setOffline(cached.saved)
         } else if (visible.current) {
@@ -215,13 +227,19 @@ export function App() {
       }
     }
     const foreground = () => { if (document.visibilityState === 'visible') void refresh() }
+    const disconnected = () => {
+      if (visible.current?.protected || isProtectedCache()) {
+        reqId.current += 1
+        void lockWorkspace(privateOfflineMessage)
+      } else void refresh()
+    }
     void refresh()
     const timer = setInterval(() => { setNow(Date.now()); foreground() }, 30000)
     window.addEventListener('hashchange', hash)
     window.addEventListener('beforeinstallprompt', onInstall)
     window.addEventListener('keydown', onKey)
     window.addEventListener('online', refresh)
-    window.addEventListener('offline', refresh)
+    window.addEventListener('offline', disconnected)
     document.addEventListener('visibilitychange', foreground)
     return () => {
       clearInterval(timer); clearTimeout(toastTimer.current)
@@ -229,10 +247,10 @@ export function App() {
       window.removeEventListener('beforeinstallprompt', onInstall)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('online', refresh)
-      window.removeEventListener('offline', refresh)
+      window.removeEventListener('offline', disconnected)
       document.removeEventListener('visibilitychange', foreground)
     }
-  }, [notify, refresh])
+  }, [lockWorkspace, notify, refresh])
 
   const awaitingImport = Object.values(workspace?.connections || {}).some(connection => connection.state === 'importing')
   useEffect(() => {
@@ -320,6 +338,21 @@ export function App() {
       history.replaceState(null, '', location.pathname + location.search)
       await lockWorkspace()
     } catch (error) { notify(error.message) }
+  }
+  async function clearWorkspace() {
+    const protectedWorkspace = workspace.protected
+    await api('/api/logout?purge=true', { method: 'POST' })
+    reqId.current += 1
+    history.replaceState(null, '', location.pathname)
+    setPage('calendar')
+    setConnectionResult(null)
+    setCampusFocus('')
+    setLocalEntered(false)
+    setFilters([])
+    remember('daymark-import-welcome', '')
+    try { sessionStorage.removeItem('daymark-local-entered') } catch { /* storage is optional */ }
+    await lockWorkspace()
+    if (!protectedWorkspace) await refresh()
   }
   function checkWarnings(body, id) {
     if (body.kind !== 'event' || !body.busy || body.start.length === 10) return []
@@ -418,7 +451,7 @@ export function App() {
           const result = await request('/api/plan', { method: 'POST', payload: { revision: preview.revision, created: preview.created, blocks: preview.blocks } })
           notify(`${result.count} study blocks added.`, true)
         }} />}
-        {page === 'settings' && <Settings workspace={workspace} request={request} create={create} canEdit={canEdit} logout={logout} refresh={refresh} notify={notify} theme={theme} setTheme={changeTheme}
+        {page === 'settings' && <Settings workspace={workspace} request={request} create={create} canEdit={canEdit} logout={logout} clearWorkspace={clearWorkspace} refresh={refresh} notify={notify} theme={theme} setTheme={changeTheme}
           openOnboarding={(source = '') => { setConnectionResult(null); setCampusFocus(source); nav('connect') }}
           install={installPrompt && (async () => { await installPrompt.prompt(); setInstallPrompt(null) })} />}
       </main>

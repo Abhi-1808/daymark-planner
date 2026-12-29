@@ -34,6 +34,8 @@ def browser_available():
 def school_import(provider, cancelled):
     from playwright.sync_api import Error, sync_playwright
 
+    if cancelled.is_set():
+        raise ProviderError("Sign-in canceled. No changes were made.")
     try:
         with sync_playwright() as playwright:
             chromium = playwright.chromium
@@ -46,6 +48,8 @@ def school_import(provider, cancelled):
                 # A fresh, nonpersistent context. Leave login, SSO and MFA to the user.
                 page = browser.new_page(accept_downloads=False, timezone_id="Asia/Kolkata")
                 page.set_default_timeout(12000)
+                if cancelled.is_set():
+                    raise ProviderError("Sign-in canceled. No changes were made.")
                 page.goto(BENNETT if provider == "bennett" else CAMU, wait_until="commit", timeout=30000)
                 if provider == "camu":
                     captured = wait_for_camu_session(page, cancelled)
@@ -62,6 +66,8 @@ def school_import(provider, cancelled):
 
 
 def wait_for_export(page, provider, cancelled):
+    from playwright.sync_api import Error
+
     deadline = time.monotonic() + SIGN_IN_SECONDS
     opened = False
     while time.monotonic() < deadline and not cancelled.is_set():
@@ -69,8 +75,18 @@ def wait_for_export(page, provider, cancelled):
             raise ProviderError("Sign-in window closed. No changes were made.")
         url = urlsplit(page.url)
         if provider == "bennett" and (url.scheme, url.netloc) == ("https", "lms.bennett.edu.in"):
-            if url.path == "/calendar/export.php" and page.locator('[name="generateurl"]').is_visible():
-                return moodle_export(page)
+            if url.path == "/calendar/export.php":
+                # SSO may replace the page just as the portal becomes ready.
+                try:
+                    link = read_moodle_export(page)
+                    if link:
+                        if cancelled.is_set():
+                            raise ProviderError("Sign-in canceled. No changes were made.")
+                        return link
+                    if page.locator('[name="generateurl"]').is_visible():
+                        return moodle_export(page, cancelled)
+                except Error:
+                    pass
             # Some SSO configurations return to the dashboard instead of the requested page.
             if not opened and url.path in ("/", "/my/", "/my/index.php") and page.locator('a[href*="/login/logout.php"]').count():
                 opened = True
@@ -108,7 +124,37 @@ def wait_for_camu_session(page, cancelled):
     raise ProviderError("Sign-in canceled or timed out. Please try again.")
 
 
-def moodle_export(page):
+def read_moodle_export(page):
+    """Read only the calendar export result on Bennett's own export page."""
+    current = urlsplit(page.url)
+    if (current.scheme, current.netloc, current.path) != ("https", "lms.bennett.edu.in", "/calendar/export.php"):
+        return None
+    # Re-check origin and path in the same execution context as the DOM read,
+    # so navigation during a sign-in redirect cannot expose another page.
+    candidates = page.evaluate("""() => {
+      if (location.origin !== 'https://lms.bennett.edu.in' || location.pathname !== '/calendar/export.php') return [];
+      return Array.from(document.querySelectorAll('#calendarexporturl, #exporturl, .calendarurl, .calendarurl input, .calendarurl a'))
+        .map(element => ({url: element.value || element.href || '', text: element.textContent || ''}));
+    }""")
+    for candidate in candidates:
+        # Moodle versions may present the result as a readonly input, a link
+        # or a dedicated text container.
+        url = candidate["url"].strip()
+        if url:
+            try:
+                validate_bennett_url(url)
+            except ProviderError:
+                continue
+            return url
+        match = re.search(r"https://lms\.bennett\.edu\.in/calendar/export_execute\.php\?\S+", candidate["text"])
+        if match:
+            link = match.group()
+            validate_bennett_url(link)
+            return link
+    return None
+
+
+def moodle_export(page, cancelled=None):
     """Generate the subscription link the way the portal's own form does.
 
     Bennett's export form uses select/name pairs (``events[exportevents]``,
@@ -116,40 +162,56 @@ def moodle_export(page):
     proven capture set both and clicked generate. Re-check for an already
     generated link first, since Moodle keeps it after generation.
     """
-    existing = page.locator('#calendarexporturl')
-    if existing.count() and "/calendar/export_execute.php?" in (existing.input_value() or ""):
-        link = existing.input_value()
-        validate_bennett_url(link)
+    from playwright.sync_api import Error
+
+    def check_cancelled():
+        if cancelled is not None and cancelled.is_set():
+            raise ProviderError("Sign-in canceled. No changes were made.")
+
+    check_cancelled()
+    if link := read_moodle_export(page):
+        check_cancelled()
         return link
-    page.evaluate("""() => {
+    try:
+        generated = page.evaluate("""() => {
+      if (location.origin !== 'https://lms.bennett.edu.in' || location.pathname !== '/calendar/export.php') return false;
       const select = (name, value) => {
         const element = document.querySelector(`[name="${name}"][value="${value}"],select[name="${name}"]`);
-        if (!element) return;
-        if (element.tagName === 'SELECT') element.value = value; else element.checked = true;
+        if (!element || element.disabled) return false;
+        if (element.tagName === 'SELECT') {
+          if (!Array.from(element.options).some(option => option.value === value && !option.disabled)) return false;
+          element.value = value;
+        } else element.checked = true;
         element.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
       };
-      select('events[exportevents]', 'all');
-      select('period[timeperiod]', 'recentupcoming');
+      const all = select('events[exportevents]', 'all');
+      const upcoming = select('period[timeperiod]', 'recentupcoming');
       const generate = document.querySelector('[name="generateurl"]');
-      if (generate && !window.__daymarkGeneratedCalendar) {
+      if (!all || !upcoming || !generate || generate.disabled) return false;
+      if (!window.__daymarkGeneratedCalendar) {
         window.__daymarkGeneratedCalendar = true;
         generate.click();
       }
+      return true;
     }""")
+    except Error:
+        # Moodle can replace the document immediately after the submit. Poll
+        # the result rather than submitting again in this case.
+        generated = True
+    if not generated:
+        raise ProviderError("Bennett's calendar export options could not be found. Use Add link or import an ICS instead.")
     for _ in range(25):
-        field = page.locator('#calendarexporturl')
-        if field.count():
-            link = field.input_value() or ""
-        else:
-            # Moodle 3 displays the URL as text instead of a read-only input.
-            match = re.search(r"https://lms\.bennett\.edu\.in/calendar/export_execute\.php\?\S+",
-                              page.locator("body").inner_text(timeout=2000))
-            link = match.group() if match else ""
+        check_cancelled()
+        if page.is_closed():
+            raise ProviderError("Sign-in window closed. No changes were made.")
+        try:
+            link = read_moodle_export(page)
+        except Error:
+            link = None
         if link:
-            current = urlsplit(page.url)
-            if (current.scheme, current.netloc, current.path) == ("https", "lms.bennett.edu.in", "/calendar/export.php"):
-                validate_bennett_url(link)
-                return link
+            check_cancelled()
+            return link
         page.wait_for_timeout(400)
     raise ProviderError("Bennett did not generate a calendar link. Use Add link or import an ICS instead.")
 

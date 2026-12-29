@@ -291,10 +291,19 @@ progress { width: 100%; accent-color: var(--accent); }
 .onboarding-campus { grid-column: 1 / -1; }
 .onboarding-campus summary { cursor: pointer; font-weight: 700; }
 .onboarding-campus-options { padding-top: 14px; align-items: start; }
+.school-timetable { min-width: 0; gap: 9px; }
+.school-timetable .button { max-width: 100%; white-space: normal; padding-block: 6px; }
+.school-timetable h3, .school-timetable p { margin: 0; }
+.provider .school-timetable { border-top: 1px solid var(--line); padding-top: 12px; }
 .onboarding-google { background: #fff; color: #1f1f1f; border: 1px solid #747775; padding-inline: 12px; }
 .onboarding-google:hover:not(:disabled) { background: #f2f2f2; }
 .onboarding-google img { object-fit: contain; }
 .import-feedback:empty { display: none; }
+.import-preview { border: 1px solid var(--line); border-radius: 9px; padding: 12px; gap: 10px; min-width: 0; }
+.import-preview p, .import-preview dl { margin: 0; }
+.import-preview-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.import-preview-counts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; font-size: 12px; }
+.import-preview-counts dd { margin: 0; font-weight: 700; }
 .import-spinner { animation: import-spin 1s linear infinite; }
 @keyframes import-spin { to { transform: rotate(360deg); } }
 @media (max-width: 620px) {

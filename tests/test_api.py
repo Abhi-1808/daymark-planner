@@ -41,6 +41,7 @@ class ApiTests(unittest.TestCase):
             "DAYMARK_BENNETT_ICS": "", "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "",
             "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": "",
             "DAYMARK_MICROSOFT_CLIENT_ID": "", "DAYMARK_MICROSOFT_CLIENT_SECRET": "", "DAYMARK_TOKEN_KEY": "",
+            "DAYMARK_MICROSOFT_DESKTOP_CLIENT_FILE": "",
         }):
             self.config = Settings()
 
@@ -245,14 +246,15 @@ class ApiTests(unittest.TestCase):
             return httpx.Response(200, json={"items": [{"id": "t", "title": "Exam"}]})
 
         with self.client(httpx.MockTransport(respond)) as client:
-            def consent():
+            def consent(expected="connected"):
                 url = client.post("/api/connections/google/start").json()["url"]
                 query = parse_qs(urlsplit(url).query)
                 self.assertIn("tasks.readonly", query["scope"][0])
                 self.assertIn("calendar.events.readonly", query["scope"][0])
                 self.assertIn("openid", query["scope"][0].split())
-                client.get("/api/connections/google/callback", params={"state": query["state"][0], "code": "ok"},
-                           follow_redirects=False)
+                response = client.get("/api/connections/google/callback", params={"state": query["state"][0], "code": "ok"},
+                                      follow_redirects=False)
+                self.assertIn(f"connection={expected}", response.headers["location"])
                 return client.get("/api/workspace").json()
 
             first = consent()
@@ -267,7 +269,9 @@ class ApiTests(unittest.TestCase):
             self.assertIn("Only Tasks", updated["connections"]["google"]["notice"])
             self.assertEqual([row["title"] for row in updated["records"]], ["Exam"])
             scope = prefix + "calendar.calendarlist.readonly"
-            self.assertEqual(consent()["records"], updated["records"])
+            previous = Store(self.config.db).connection("google")["token"]
+            self.assertEqual(consent("failed")["records"], updated["records"])
+            self.assertEqual(Store(self.config.db).connection("google")["token"], previous)
 
     def test_google_account_switch_and_legacy_reconnect_clear_stale_records(self):
         self.config.google_id = "test-client"
@@ -668,6 +672,7 @@ class ApiTests(unittest.TestCase):
         def handler(request):
             path = request.url.path
             if path.endswith("/token"):
+                self.assertEqual(parse_qs(request.content.decode())["client_secret"], ["test-secret"])
                 return httpx.Response(200, json={"access_token": "test", "refresh_token": "refresh", "scope": "Calendars.ReadBasic Mail.ReadBasic"})
             if path.endswith("/calendars"):
                 return httpx.Response(200, json={"value": [{"id": "primary"}]})
@@ -705,7 +710,9 @@ class ApiTests(unittest.TestCase):
         def handler(request):
             path = request.url.path
             if path.endswith("/token"):
-                grant = parse_qs(request.content.decode())["grant_type"][0]
+                form = parse_qs(request.content.decode())
+                self.assertEqual(form["client_secret"], ["test-secret"])
+                grant = form["grant_type"][0]
                 if grant == "refresh_token":
                     return httpx.Response(200, json={"access_token": "refreshed"})
                 return httpx.Response(200, json={"access_token": "first", "refresh_token": "refresh", "expires_in": 1})
@@ -753,6 +760,68 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(client.get("/api/workspace").json()["records"], [records["Revision"]])
             client.delete("/api/connections/microsoft")
             self.assertEqual(client.get("/api/workspace").json()["records"], [])
+
+    def test_microsoft_local_public_client_uses_pkce_and_persists_a_local_key(self):
+        install_dir = Path(self.temp.name) / "install"
+        local_app_data = Path(self.temp.name) / "app-data"
+        with patch("backend.config.ROOT", install_dir), patch.dict(os.environ, {
+            "DAYMARK_ORIGIN": ORIGIN, "LOCALAPPDATA": str(local_app_data), "DAYMARK_SYNC_SECONDS": "0",
+            "DAYMARK_PASSWORD": "", "DAYMARK_DB": "", "DAYMARK_TOKEN_KEY": "",
+            "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "",
+            "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": "", "DAYMARK_MICROSOFT_CLIENT_ID": "public-client",
+            "DAYMARK_MICROSOFT_CLIENT_SECRET": "", "DAYMARK_MICROSOFT_TENANT": "common",
+            "DAYMARK_MICROSOFT_MAIL": "0", "DAYMARK_BENNETT_ICS": "", "DAYMARK_CAMU_FILE": "",
+        }):
+            os.environ.pop("DAYMARK_DB", None)
+            self.config = Settings()
+
+        self.assertTrue(self.config.microsoft_public_client)
+        self.assertFalse(self.config.key)
+        self.assertEqual(self.config.db, local_app_data / "Daymark" / "daymark.sqlite3")
+        token_requests = []
+
+        def handler(request):
+            if request.url.path.endswith("/token"):
+                form = parse_qs(request.content.decode())
+                self.assertNotIn("client_secret", form)
+                token_requests.append(form)
+                if form["grant_type"] == ["authorization_code"]:
+                    self.assertIn("code_verifier", form)
+                    return httpx.Response(200, json={
+                        "access_token": "first", "refresh_token": "refresh", "expires_in": 1,
+                        "scope": "Calendars.ReadBasic Tasks.Read offline_access",
+                    })
+                self.assertEqual(form["grant_type"], ["refresh_token"])
+                self.assertEqual(form["refresh_token"], ["refresh"])
+                return httpx.Response(200, json={"access_token": "refreshed", "expires_in": 3600})
+            self.assertEqual(request.headers["Authorization"], "Bearer refreshed")
+            if request.url.path == "/v1.0/me/calendars":
+                return httpx.Response(200, json={"value": []})
+            if request.url.path == "/v1.0/me/todo/lists":
+                return httpx.Response(200, json={"value": []})
+            self.fail(str(request.url))
+
+        with self.client(httpx.MockTransport(handler)) as client:
+            self.assertTrue(client.get("/api/workspace").json()["connections"]["microsoft"]["available"])
+            started = client.post("/api/connections/microsoft/start").json()
+            query = parse_qs(urlsplit(started["url"]).query)
+            self.assertEqual(query["client_id"], ["public-client"])
+            self.assertEqual(query["redirect_uri"], [ORIGIN + "/api/connections/microsoft/callback"])
+            self.assertEqual(query["code_challenge_method"], ["S256"])
+            self.assertIn("https://graph.microsoft.com/Tasks.Read", query["scope"][0].split())
+            callback = client.get("/api/connections/microsoft/callback",
+                                  params={"state": query["state"][0], "code": "yes"},
+                                  follow_redirects=False)
+            self.assertEqual(callback.status_code, 303)
+            self.assertEqual([request["grant_type"][0] for request in token_requests],
+                             ["authorization_code", "refresh_token"])
+
+        key_path = self.config.db.with_name(f"{self.config.db.name}.token-key")
+        key = key_path.read_bytes()
+        stored = Store(self.config.db).connection("microsoft")["token"]
+        token = json.loads(Fernet(key).decrypt(stored.encode()))
+        self.assertEqual(token["refresh_token"], "refresh")
+        self.assertNotIn("client_secret", token)
 
     def test_campus_file_sync_removes_old_rows_only_after_success(self):
         timetable = Path(self.temp.name) / "timetable.csv"
@@ -864,6 +933,7 @@ class AuditRegressionTests(unittest.TestCase):
             "DAYMARK_BENNETT_ICS": "", "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "",
             "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": "", "DAYMARK_MICROSOFT_CLIENT_ID": "",
             "DAYMARK_MICROSOFT_CLIENT_SECRET": "", "DAYMARK_TOKEN_KEY": "",
+            "DAYMARK_MICROSOFT_DESKTOP_CLIENT_FILE": "",
         }):
             self.config = Settings()
 
@@ -1020,11 +1090,11 @@ class AuditRegressionTests(unittest.TestCase):
             store.connect("bennett", providers.seal_feed(self.config.bennett_url))
             original = store.finish_sync
 
-            def race(provider, old_token, token, feeds, synced, error=None, state=None):
-                original(provider, old_token, token, feeds, synced, error, state=state)
+            def race(provider, old_token, token, feeds, synced, error=None, state=None, *, attempt=None):
+                original(provider, old_token, token, feeds, synced, error, state=state, attempt=attempt)
                 # Disconnect lands after the data commit, before the status write.
                 store.disconnect(provider)
-                original(provider, old_token, token, {}, synced, error, state=state)
+                original(provider, old_token, token, {}, synced, error, state=state, attempt=attempt)
 
             with patch.object(store, "finish_sync", side_effect=race):
                 providers.sync("bennett")
