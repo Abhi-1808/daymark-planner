@@ -189,6 +189,8 @@ GitHub's private security reporting for suspected security problems.
 
 - [Setup and account-connection guide](docs/setup.md)
 - [Testing guide](docs/testing.md)
+- [Architecture overview](docs/architecture.md)
+- [Research and audit history](docs/research/README.md)
 - [Android guide](mobile/README.md)
 - [Beta release status](docs/release-status.md)
 - [Changelog](CHANGELOG.md)

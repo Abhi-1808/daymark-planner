@@ -4,7 +4,8 @@ Last verified: 2026-12-29 · branch `recover-connectors`
 
 This page tracks beta readiness. Completed code work is separated from work
 that still needs provider access, a packaging decision, or physical hardware.
-Open blockers are tracked in the linked GitHub issues.
+Open blockers are tracked in the linked GitHub issues. For the investigation
+history behind these decisions, see the [research and audit history](research/README.md).
 
 ## Latest local verification
 
