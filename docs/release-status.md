@@ -10,28 +10,30 @@ to a GitHub issue to be filed from this document.
 
 ## Verification (current committed state)
 
-| Check | Result |
-| --- | --- |
-| Backend test suite (`unittest discover -s tests`) | **70 passed** |
-| Frontend tests (`npm --prefix frontend test`) | **11 passed** |
-| Frontend production build | Passed |
-| Chromium browser smoke (`tests/browser_smoke.py`) | Passed |
-| `git diff --check` | Clean |
-| Working tree | Clean (all committed) |
+| Check                                             | Result                |
+| ------------------------------------------------- | --------------------- |
+| Backend test suite (`unittest discover -s tests`) | **70 passed**         |
+| Frontend tests (`npm --prefix frontend test`)     | **11 passed**         |
+| Frontend production build                         | Passed                |
+| Chromium browser smoke (`tests/browser_smoke.py`) | Passed                |
+| `git diff --check`                                | Clean                 |
+| Working tree                                      | Clean (all committed) |
 
 ---
 
 ## ✅ Done
 
 ### Repository governance and safety
+
 - `main` branch protection active: direct pushes, force pushes, and branch
   deletion blocked; pull requests and owner review required.
 - `.github/CODEOWNERS` assigns all reviews to the maintainer.
 - `COPYRIGHT.md` reserves rights over original Daymark work (no OSS license).
 - `CONTRIBUTING.md` documents the contribution and review process.
-- `README.md` updated for the community workflow and supported sources.
+- `README.md` updated for the supported sources and contributor setup.
 
 ### Security and data integrity (beta audit P0 fixes)
+
 - **CSV formula injection** — every exported string field is escaped
   (`needs_apostrophe_escape`), not just titles; import→export round-trips
   stay stable. Regression tests in `tests/test_export_safety.py`.
@@ -52,6 +54,7 @@ to a GitHub issue to be filed from this document.
   on sign-out and are not persisted to IndexedDB.
 
 ### Connections
+
 - **Bennett LMS** — browser sign-in live-verified working (Moodle dropdown
   selector fix); feed link or ICS fallback also works.
 - **Google Calendar and Tasks** — Desktop OAuth with refresh; account-swap
@@ -66,6 +69,7 @@ to a GitHub issue to be filed from this document.
   school Outlook calendar path remain available.
 
 ### Tests and tooling
+
 - 70 backend tests, 11 frontend tests, browser smoke, production build.
 - Vite upgraded to 7.3.8 (fixes the critical dev-server advisory).
 - CI updated to run the full backend + browser suite on Windows as well as
@@ -76,6 +80,7 @@ to a GitHub issue to be filed from this document.
 ## ❌ Not done / blocked
 
 ### MyCamu automatic timetable import (release gate)
+
 - No supported, provider-approved way to sign in and auto-import a MyCamu
   timetable. The browser flow is blocked by the portal ("Developer tools not
   allowed"); the password/OTP flow uses undocumented endpoints that do not
@@ -85,12 +90,14 @@ to a GitHub issue to be filed from this document.
   student's Microsoft 365 calendar.
 
 ### Single-click Windows installer
+
 - No packaged installer, launcher, updater, or Windows CI packaging job.
 - **Needed:** bundle the built frontend, runtime, dependencies, and
   publisher-owned OAuth metadata so students install and consent without
   entering API keys or client secrets.
 
 ### Real-account live verification (pending)
+
 - Microsoft Graph public-client sign-in — needs an Entra app registration
   (localhost callback) and admin consent if the Bennett tenant requires it.
 - Classic Outlook reader — needs a live run against the selected profile.
@@ -99,14 +106,17 @@ to a GitHub issue to be filed from this document.
 - MyCamu — blocked on the supported integration above.
 
 ### Android
+
 - Debug APK build fails: Android SDK NDK 28.2.13676358 missing.
 - No real-device smoke test yet.
 
 ### Dependency and release hygiene
+
 - Python dependencies lack a hash-locked release environment; periodic
   dependency updates and audits still recommended.
 
 ### Documentation
+
 - Staged architecture reports (`docs/camu-architecture-report.*`) predate the
   final MyCamu decision and should be revised before public sharing.
 
@@ -182,7 +192,7 @@ make setup-needed, empty result, missing scope, connection failure and
 sign-in expiry distinct in the UI.
 Status: partially done (status distinctions); polling pending.
 
-**12. [community] Issue templates, tester guide, release notes**
+**12. [docs] Issue templates, tester guide, release notes**
 Add issue templates, a tester guide with the sample-data workflow, and release
 notes for the private beta.
 Status: not started.
