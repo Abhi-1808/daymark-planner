@@ -9,10 +9,21 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHON_DOTENV_DISABLED: '1'
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -22,19 +33,33 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+          cache-dependency-path: |
+            requirements*.txt
+            requirements*.lock
       - name: Install backend and browser dependencies
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
-      - name: Check the API
-        run: python -m unittest discover -s tests -p 'test_api.py' -v
+        run: python -m pip install --require-hashes -r requirements-dev.lock
+      - name: Install the synthetic test browser
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python -m playwright install --with-deps chromium
+          else
+            python -m playwright install chromium
+          fi
+      - name: Check API and connectors
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Audit Python dependencies
+        run: |
+          python -m pip_audit -r requirements.lock --progress-spinner off
+          python -m pip_audit -r requirements-desktop.lock --progress-spinner off
+          python -m pip_audit -r requirements-dev.lock --progress-spinner off
       - name: Check and build the frontend
         run: |
-          npm --prefix frontend ci
+          npm --prefix frontend ci --include=dev
+          npm --prefix frontend audit --audit-level=high
           npm --prefix frontend test
           npm --prefix frontend run build
       - name: Exercise the production app
-        run: |
-          python -m playwright install --with-deps chromium
-          python tests/browser_smoke.py
+        run: python tests/browser_smoke.py
 
   android:
     runs-on: ubuntu-latest
@@ -48,6 +73,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
       - uses: actions/checkout@v6
         with:
           repository: flutter/flutter
@@ -61,6 +88,8 @@ jobs:
           flutter pub get
           flutter analyze --no-pub
           flutter test --no-pub
+      - name: Install the pinned Android NDK
+        run: sdkmanager --install "ndk;28.2.13676358"
       - name: Build an Android debug APK
         run: flutter build apk --debug --target-platform android-arm64 --no-pub
 

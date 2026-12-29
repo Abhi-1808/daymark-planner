@@ -3,11 +3,12 @@ import {
   ArrowRight, BookOpen, CalendarDays, CalendarPlus, Check, ChevronDown, CircleHelp, ClipboardList,
   CloudOff, Command, CopyCheck, Moon, Plus, Search, Settings2, Sun, Sunrise, X, Zap,
 } from 'lucide-react'
-import { api, clearCache, readCache, writeCache } from './api.js'
-import { applyTheme, colorMode, remember, remind } from './device.js'
+import { allowCache, api, isProtectedCache, protectCache, readCache, writeCache } from './api.js'
+import { applyTheme, colorMode, remember, remind, setting } from './device.js'
 import { Cover } from './cover.jsx'
 import { CalendarView } from './calendar.jsx'
 import { makeDraft, RecordEditor } from './editor.jsx'
+import { Onboarding } from './onboarding.jsx'
 import { addDays, categories, conflicts, dateLabel, dayOf, duplicateState, expand, inputRecord, quickAdd, sources } from './planner.js'
 import { Settings } from './settings.jsx'
 import { Study } from './study.jsx'
@@ -22,9 +23,21 @@ const pages = {
   study: { label: 'Study', icon: BookOpen },
   settings: { label: 'Settings', icon: Settings2 },
 }
+const privateOfflineMessage = 'Connect to the Daymark server to open this private workspace.'
 const getPage = () => {
   const route = location.hash.slice(1)
-  return Object.hasOwn(pages, route) ? route : 'calendar'
+  return route === 'connect' || Object.hasOwn(pages, route) ? route : 'calendar'
+}
+function readConnectionResult() {
+  const query = new URLSearchParams(location.search)
+  const provider = query.get('provider')
+  const outcome = query.get('connection')
+  const message = {
+    declined: 'Access was canceled. Choose your account again when you’re ready.',
+    expired: 'That sign-in timed out. Choose your account and try again.',
+    failed: 'Daymark couldn’t finish connecting. Try again and approve access when prompted.',
+  }[outcome]
+  return ['google', 'microsoft'].includes(provider) && message ? { provider, message } : null
 }
 function cachedFilters() {
   try {
@@ -99,6 +112,8 @@ export function App() {
   const [offline, setOffline] = useState(0)
   const [now, setNow] = useState(Date.now)
   const [page, setPage] = useState(getPage)
+  const [connectionResult, setConnectionResult] = useState(readConnectionResult)
+  const [campusFocus, setCampusFocus] = useState('')
   const [day, setDay] = useState(null)
   const [mode, setMode] = useState('month')
   const [dialog, setDialog] = useState(null)
@@ -134,17 +149,20 @@ export function App() {
     toastTimer.current = setTimeout(() => setToast(null), 5000)
   }, [])
 
-  const lockWorkspace = useCallback(async () => {
+  const lastRevision = useRef('')
+
+  const lockWorkspace = useCallback(async (message = '') => {
     visible.current = null
     cacheDate.current = 0
+    lastRevision.current = ''
     setWorkspace(null)
     setLocked(true)
     setOffline(0)
     setDialog(null)
     setMenu(false)
     setToast(null)
-    setLoadingError('')
-    await clearCache()
+    setLoadingError(message)
+    await protectCache()
   }, [])
 
   const refresh = useCallback(async () => {
@@ -152,25 +170,38 @@ export function App() {
     try {
       const data = await api('/api/workspace')
       if (id !== reqId.current) return
-      const changed = visible.current?.revision !== data.revision || visible.current?.outlook_mail !== data.outlook_mail ||
+      lastRevision.current = data.revision_token || ''
+      const changed = visible.current?.revision !== data.revision || visible.current?.protected !== data.protected || visible.current?.outlook_mail !== data.outlook_mail ||
         JSON.stringify(visible.current?.connections) !== JSON.stringify(data.connections)
-      if (changed || !cacheDate.current || Date.now() - cacheDate.current > 60000) {
-        cacheDate.current = Date.now()
-        void writeCache(data)
+      if (data.protected) {
+        cacheDate.current = 0
+        await protectCache()
+        if (id !== reqId.current) return
+      } else {
+        allowCache()
+        if (changed || !cacheDate.current || Date.now() - cacheDate.current > 60000) {
+          cacheDate.current = Date.now()
+          void writeCache(data)
+        }
       }
       visible.current = data
       setWorkspace(current => !current || changed ? data : current)
       setOffline(0)
       setLocked(false)
       setLoadingError('')
+      return data
     } catch (error) {
       if (id !== reqId.current) return
       if (error.status === 401) {
         await lockWorkspace()
+      } else if (visible.current?.protected || isProtectedCache()) {
+        await lockWorkspace(privateOfflineMessage)
       } else {
         const cached = await readCache()
         if (id !== reqId.current) return
-        if (cached?.workspace) {
+        if (isProtectedCache()) {
+          await lockWorkspace(privateOfflineMessage)
+        } else if (cached?.workspace) {
           visible.current = cached.workspace
           setWorkspace(cached.workspace); setOffline(cached.saved)
         } else if (visible.current) {
@@ -182,11 +213,39 @@ export function App() {
     }
   }, [lockWorkspace])
 
+  // Cheap poll: ask only for the revision token and pull the full workspace
+  // only when it changed. Keeps the 30-second interval light on big workspaces.
+  const poll = useCallback(async () => {
+    if (!visible.current || document.hidden) return
+    try {
+      const { revision } = await api('/api/workspace/revision')
+      if (revision !== lastRevision.current) {
+        // Advance the token only when refresh() actually succeeds, so a
+        // failed refresh (e.g. transient error) is retried on the next poll.
+        await refresh()
+      }
+    } catch (error) {
+      if (error.status === 401) {
+        // The session was revoked (another tab signed out, or the server
+        // rotated sessions). Lock immediately, even for unprotected workspaces,
+        // so a revoked credential never keeps showing cached private data.
+        await lockWorkspace()
+      } else if (visible.current?.protected || isProtectedCache()) {
+        // Lost the server connection while holding a protected workspace:
+        // lock rather than keep serving private data from memory.
+        await lockWorkspace(privateOfflineMessage)
+      }
+      // Otherwise: a transient poll failure is ignored; the next tick retries.
+    }
+  }, [lockWorkspace, refresh])
+
   useEffect(() => {
     const query = new URLSearchParams(location.search)
     const connection = query.get('connection')
     if (connection) {
-      notify({ connected: 'Source connected. The initial sync may take a moment.', declined: 'Connection was canceled.', failed: 'Connection failed. Check the provider settings.' }[connection] || 'Connection updated.', connection === 'connected')
+      if (getPage() !== 'connect') {
+        notify({ connected: 'Daymark is importing your schedule.', declined: 'Access was canceled. You can try again in Settings.', failed: 'Daymark couldn’t finish connecting. Try again in Settings.' }[connection] || 'Connection updated.', connection === 'connected')
+      }
       history.replaceState(null, '', location.pathname + location.hash)
     }
     const hash = () => { setPage(getPage()); setMenu(false) }
@@ -198,13 +257,19 @@ export function App() {
       }
     }
     const foreground = () => { if (document.visibilityState === 'visible') void refresh() }
+    const disconnected = () => {
+      if (visible.current?.protected || isProtectedCache()) {
+        reqId.current += 1
+        void lockWorkspace(privateOfflineMessage)
+      } else void refresh()
+    }
     void refresh()
-    const timer = setInterval(() => { setNow(Date.now()); foreground() }, 30000)
+    const timer = setInterval(() => { setNow(Date.now()); void poll() }, 30000)
     window.addEventListener('hashchange', hash)
     window.addEventListener('beforeinstallprompt', onInstall)
     window.addEventListener('keydown', onKey)
     window.addEventListener('online', refresh)
-    window.addEventListener('offline', refresh)
+    window.addEventListener('offline', disconnected)
     document.addEventListener('visibilitychange', foreground)
     return () => {
       clearInterval(timer); clearTimeout(toastTimer.current)
@@ -212,10 +277,18 @@ export function App() {
       window.removeEventListener('beforeinstallprompt', onInstall)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('online', refresh)
-      window.removeEventListener('offline', refresh)
+      window.removeEventListener('offline', disconnected)
       document.removeEventListener('visibilitychange', foreground)
     }
-  }, [notify, refresh])
+  }, [lockWorkspace, notify, poll, refresh])
+
+  const awaitingImport = Object.values(workspace?.connections || {}).some(connection => connection.state === 'importing')
+  useEffect(() => {
+    if (!canEdit || !awaitingImport || !['connect', 'settings'].includes(page)) return
+    const timer = setInterval(() => { if (!document.hidden) void poll() }, 2000)
+    const stop = setTimeout(() => clearInterval(timer), 30000)
+    return () => { clearInterval(timer); clearTimeout(stop) }
+  }, [awaitingImport, canEdit, page, poll])
 
   useEffect(() => {
     if (workspace && !offline) void remind(records, zone, now)
@@ -296,6 +369,21 @@ export function App() {
       await lockWorkspace()
     } catch (error) { notify(error.message) }
   }
+  async function clearWorkspace() {
+    const protectedWorkspace = workspace.protected
+    await api('/api/logout?purge=true', { method: 'POST' })
+    reqId.current += 1
+    history.replaceState(null, '', location.pathname)
+    setPage('calendar')
+    setConnectionResult(null)
+    setCampusFocus('')
+    setLocalEntered(false)
+    setFilters([])
+    remember('daymark-import-welcome', '')
+    try { sessionStorage.removeItem('daymark-local-entered') } catch { /* storage is optional */ }
+    await lockWorkspace()
+    if (!protectedWorkspace) await refresh()
+  }
   function checkWarnings(body, id) {
     if (body.kind !== 'event' || !body.busy || body.start.length === 10) return []
     const first = dayOf(body.start, zone)
@@ -309,25 +397,34 @@ export function App() {
       .map(pair => ({ title: pair.first.id === proposal ? pair.second.title : pair.first.title, minutes: pair.minutes }))
   }
 
-  function startCalendar() {
+  function enterWorkspace(data) {
+    const showWelcome = data && !data.records.length && setting('daymark-import-welcome', '') !== 'seen'
+    const route = showWelcome ? 'connect' : 'calendar'
     setDay(null)
     setMode('month')
-    setPage('calendar')
-    history.replaceState(null, '', location.pathname + location.search + '#calendar')
+    setPage(route)
+    history.replaceState(null, '', location.pathname + location.search + '#' + route)
     window.scrollTo(0, 0)
+  }
+
+  function finishWelcome() {
+    remember('daymark-import-welcome', 'seen')
+    setConnectionResult(null)
+    setCampusFocus('')
+    nav('calendar', 'month')
   }
 
   if (!workspace || (!workspace.protected && !localEntered)) return <Cover
     locked={locked} local={Boolean(workspace && !workspace.protected)} error={loadingError} retry={refresh}
     enterLocal={() => {
-      startCalendar()
+      enterWorkspace(canEdit ? workspace : null)
       setLocalEntered(true)
       try { sessionStorage.setItem('daymark-local-entered', 'yes') } catch { /* optional in local mode */ }
     }}
     login={async password => {
       await api('/api/login', { method: 'POST', payload: { password } })
-      startCalendar()
-      await refresh()
+      const data = await refresh()
+      if (data) enterWorkspace(data)
     }}
   />
 
@@ -375,6 +472,7 @@ export function App() {
       <main className="content">
         {offline > 0 && <div className="offline-banner" role="status"><CloudOff size={18} />
           <span>Offline view · Last loaded {new Date(offline).toLocaleString()}</span><button className="text-button" onClick={refresh}>Retry</button></div>}
+        {page === 'connect' && <Onboarding connections={workspace.connections || {}} canEdit={canEdit} request={request} result={connectionResult} finish={finishWelcome} campusFocus={campusFocus} refresh={refresh} />}
         {page === 'today' && <Today {...common} workspace={workspace} visibleRecords={records} nav={nav} setDay={setDay} sample={sample} />}
         {page === 'calendar' && <CalendarView {...common} day={focus} setDay={setDay} mode={mode} setMode={setMode} records={records}
           prefs={workspace.preferences} hidden={filters} setHidden={setFilters} loadSample={workspace.records.length === 0 ? sample : undefined} />}
@@ -383,7 +481,8 @@ export function App() {
           const result = await request('/api/plan', { method: 'POST', payload: { revision: preview.revision, created: preview.created, blocks: preview.blocks } })
           notify(`${result.count} study blocks added.`, true)
         }} />}
-        {page === 'settings' && <Settings workspace={workspace} request={request} create={create} canEdit={canEdit} logout={logout} refresh={refresh} notify={notify} theme={theme} setTheme={changeTheme}
+        {page === 'settings' && <Settings workspace={workspace} request={request} create={create} canEdit={canEdit} logout={logout} clearWorkspace={clearWorkspace} refresh={refresh} notify={notify} theme={theme} setTheme={changeTheme}
+          openOnboarding={(source = '') => { setConnectionResult(null); setCampusFocus(source); nav('connect') }}
           install={installPrompt && (async () => { await installPrompt.prompt(); setInstallPrompt(null) })} />}
       </main>
     </div>

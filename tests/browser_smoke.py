@@ -1,13 +1,15 @@
 """Exercise the built Daymark app in Chromium with an isolated workspace."""
 
-from contextlib import contextmanager
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -44,6 +46,8 @@ def exercise(browser, url):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
     page.get_by_role("button", name="Open calendar", exact=True).click()
+    expect(page.get_by_role("heading", name="Bring in your schedule")).to_be_visible()
+    page.get_by_role("button", name="Skip for now").click()
     expect(page.get_by_role("heading", name="Calendar", exact=True)).to_be_visible()
     sample = page.get_by_role("button", name="Load sample data")
     sample.click()
@@ -125,8 +129,51 @@ def exercise(browser, url):
     page.get_by_label("Import as").select_option("camu")
     page.get_by_label("CSV or ICS file").set_input_files({"name": "timetable.csv", "mimeType": "text/csv",
         "buffer": b"kind,title,course\ntask,Review MyCamu export,CSE201\n"})
-    page.get_by_role("button", name="Import file").click()
+    review = page.get_by_role("button", name="Review import")
+    confirm = page.get_by_role("button", name="Confirm import")
+    review.click()
+    expect(confirm).to_be_visible()
+    assert not page.evaluate("""async () => (await (await fetch('/api/workspace')).json()).records.some(record => record.title === 'Review MyCamu export')""")
+    page.get_by_label("Import mode").select_option("replace")
+    expect(confirm).to_have_count(0)
+    page.get_by_label("Import mode").select_option("merge")
+    review.click()
+    confirm.click()
     expect(page.get_by_text("Processed 1 records from timetable.csv.")).to_be_visible()
+
+    # A second merge preserves earlier records. Only a reviewed replacement can remove them.
+    second = {"name": "second.csv", "mimeType": "text/csv", "buffer": b"kind,title\ntask,Campus fixture second\n"}
+    page.get_by_label("CSV or ICS file").set_input_files(second)
+    review.click()
+    confirm.click()
+    expect(page.get_by_text("Processed 1 records from second.csv.")).to_be_visible()
+
+    def camu_titles():
+        return page.evaluate("""async () => (await (await fetch('/api/workspace')).json()).records
+          .filter(record => record.source === 'camu').map(record => record.title)""")
+
+    assert {"Review MyCamu export", "Campus fixture second"}.issubset(camu_titles())
+    page.get_by_label("CSV or ICS file").set_input_files(second)
+    page.get_by_label("Import mode").select_option("replace")
+    review.click()
+    expect(page.get_by_text("Confirming will remove 1 existing record from this source.")).to_be_visible()
+    # Simulate another tab importing a row after this review.
+    assert page.evaluate("""async () => {
+      const body = 'kind,title\\ntask,Campus fixture concurrent\\n';
+      const path = '/api/import/camu?format=csv&mode=merge';
+      const reviewed = await fetch(path + '&preview=true', {method: 'POST', body});
+      const {revision} = await reviewed.json();
+      return (await fetch(path + '&revision=' + encodeURIComponent(revision), {method: 'POST', body})).ok;
+    }""")
+    confirm.click()
+    expect(page.get_by_text("The workspace changed. Review the file again before importing.")).to_be_visible()
+    expect(confirm).to_have_count(0)
+    assert "Campus fixture concurrent" in camu_titles()
+    review.click()
+    expect(page.get_by_text("Confirming will remove 2 existing records from this source.")).to_be_visible()
+    confirm.click()
+    expect(page.get_by_text("Processed 1 records from second.csv.")).to_be_visible()
+    assert camu_titles() == ["Campus fixture second"]
     with page.expect_download() as work:
         page.get_by_role("link", name="Export CSV").click()
     assert work.value.suggested_filename == "daymark.csv"
@@ -198,6 +245,10 @@ def protected_login(browser, url, password, width, height):
     field.fill(password)
     login.click()
     calendar = page.get_by_role("heading", name="Calendar", exact=True)
+    skip = page.get_by_role("button", name="Skip for now")
+    expect(calendar.or_(skip).first).to_be_visible()
+    if skip.is_visible():
+        skip.click()
     expect(calendar).to_be_visible()
     page.get_by_role("button", name="day", exact=True).click()
     if page.get_by_role("button", name="Load sample data").count():
@@ -205,11 +256,72 @@ def protected_login(browser, url, password, width, height):
     expect(page.locator(".timed-item").filter(has_text="Database Systems Lab")).to_be_visible()
     page.get_by_role("button", name="month", exact=True).click()
     expect(page).to_have_url(url + "/#calendar")
+    snapshot_absent = """async () => new Promise((resolve, reject) => {
+      const open = indexedDB.open('daymark-view', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('workspace');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('workspace', 'readonly');
+        const result = tx.objectStore('workspace').get('snapshot');
+        tx.oncomplete = () => { db.close(); resolve(!result.result); };
+      };
+    })"""
+    seed_legacy_snapshot = """async () => new Promise((resolve, reject) => {
+      const open = indexedDB.open('daymark-view', 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('workspace', 'readwrite');
+        tx.objectStore('workspace').put({workspace: {protected: false, records: [{title: 'Legacy fixture'}]}, saved: Date.now()}, 'snapshot');
+        tx.oncomplete = () => { db.close(); resolve(); };
+      };
+    })"""
+    # Password-protected data is never saved to the workspace cache.
+    page.wait_for_function(snapshot_absent)
+    if width == 1366:
+        page.evaluate(seed_legacy_snapshot)
+        assert not page.evaluate(snapshot_absent)
     page.reload()
     expect(calendar).to_be_visible()
+    page.wait_for_function(snapshot_absent)
+    if width == 1366:
+        page.evaluate("navigator.serviceWorker.ready")
+        page.wait_for_function("Boolean(navigator.serviceWorker.controller)")
+        page.evaluate(seed_legacy_snapshot)
+        context.set_offline(True)
+        expect(page.get_by_text("Connect to the Daymark server to open this private workspace.")).to_be_visible()
+        expect(cover).to_be_visible()
+        expect(calendar).to_have_count(0)
+        page.wait_for_function(snapshot_absent)
+        page.reload()
+        expect(cover).to_be_visible()
+        expect(page.get_by_text("Connect to the Daymark server to open this private workspace.")).to_be_visible()
+        expect(page.get_by_text("Offline view", exact=False)).to_have_count(0)
+        page.wait_for_function(snapshot_absent)
+        context.set_offline(False)
+        expect(calendar).to_be_visible()
     for section in ["Today", "Tasks", "Study", "Settings"]:
         page.get_by_role("link", name=section, exact=True).click()
         expect(page.get_by_role("heading", name=section, exact=True)).to_be_visible()
+    if width == 390:
+        page.get_by_role("button", name="Clear workspace", exact=True).click()
+        purge = page.get_by_role("button", name="Permanently clear workspace")
+        expect(purge).to_be_disabled()
+        page.get_by_label("Type CLEAR to confirm").fill("CLEAR")
+        expect(purge).to_be_enabled()
+        purge.click()
+        expect(cover).to_be_visible()
+        expect(login).to_be_enabled()
+        page.wait_for_function(snapshot_absent)
+        login.click()
+        field.fill(password)
+        login.click()
+        expect(calendar.or_(skip).first).to_be_visible()
+        assert page.evaluate("""async () => (await (await fetch('/api/workspace')).json()).records.length === 0""")
+        assert not page_errors, page_errors
+        context.close()
+        return
     page.get_by_role("button", name="Sign out").click()
     expect(cover).to_be_visible()
     page.goto(url + "/#calendar")
@@ -219,21 +331,282 @@ def protected_login(browser, url, password, width, height):
     context.close()
 
 
+def protected_revocation(browser, url, password):
+    """A protected tab must lock when its session is revoked elsewhere."""
+    context = browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="dark")
+    page = context.new_page()
+    page.goto(url + "/#study")
+    cover = page.get_by_role("heading", name="Plan study time")
+    cover.wait_for()
+    page.get_by_role("button", name="Log in", exact=True).click()
+    page.get_by_label("Workspace password").fill(password)
+    page.get_by_role("button", name="Log in", exact=True).click()
+    calendar = page.get_by_role("heading", name="Calendar", exact=True)
+    skip = page.get_by_role("button", name="Skip for now")
+    expect(calendar.or_(skip).first).to_be_visible()
+    if skip.is_visible():
+        skip.click()
+    expect(calendar).to_be_visible()
+    if page.get_by_role("button", name="Load sample data").count():
+        page.get_by_role("button", name="Load sample data").click()
+    # Simulate the session being revoked elsewhere, then poke a visible refresh.
+    assert page.evaluate("""async () => {
+      const response = await fetch('/api/logout', {method: 'POST'});
+      return response.ok;
+    }""")
+    page.evaluate("""() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    }""")
+    expect(cover).to_be_visible()
+    expect(calendar).to_have_count(0)
+    assert page.evaluate("""async () => new Promise(resolve => {
+      const open = indexedDB.open('daymark-view', 1);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('workspace', 'readonly');
+        const result = tx.objectStore('workspace').get('snapshot');
+        tx.oncomplete = () => { db.close(); resolve(!result.result); };
+      };
+    })""")
+    context.close()
+
+
+def school_windows(browser):
+    sys.path.insert(0, str(ROOT))
+    from backend.campus import BENNETT, CAMU, wait_for_camu_session, wait_for_export
+    from backend.providers import ProviderError
+
+    assert CAMU == "https://student.bennetterp.camu.in/v2/?id=c535636f2d99a84e9bd26d345aaf04a9"
+    context = browser.new_context(timezone_id="Asia/Kolkata")
+    page = context.new_page()
+    cancelled = threading.Event()
+    # Only synthetic pages can be reached from this context.
+    context.route("**/*", lambda request: request.abort())
+    context.route(BENNETT, lambda route: route.fulfill(content_type="text/html", body="""
+      <form onsubmit="return false">
+        <select name="events[exportevents]"><option value="selected">Selected events</option><option value="all">All events</option></select>
+        <select name="period[timeperiod]"><option value="recent">Recent</option><option value="recentupcoming">Recent and upcoming</option></select>
+        <input type="submit" name="generateurl" onclick="
+          if (document.querySelector('[name=&quot;events[exportevents]&quot;]').value==='all' &&
+              document.querySelector('[name=&quot;period[timeperiod]&quot;]').value==='recentupcoming') {
+            document.querySelector('#calendarexporturl').value='https://lms.bennett.edu.in/calendar/export_execute.php?userid=7&amp;authtoken=mock';
+            document.querySelector('.calendarurl').hidden=false;
+          }">
+      </form>
+      <div hidden class="calendarurl"><input id="calendarexporturl" readonly value=""></div>
+    """))
+    page.goto(BENNETT)
+    assert wait_for_export(page, "bennett", cancelled).endswith("userid=7&authtoken=mock")
+    context.route("https://student.bennetterp.camu.in/**", lambda route: route.fulfill(content_type="text/html", body="""
+      <script>
+        localStorage.setItem('ngStorage-LoginDetails', JSON.stringify({
+          Type:'student', t:'mock-api-key', Student:[{StuID:'student-7'}]
+        }));
+        localStorage.setItem('ngStorage-progressionData', JSON.stringify([{StuID:'student-7'}]));
+        document.cookie = 'session=mock-session; Secure; SameSite=None; path=/';
+      </script>
+    """))
+    page.goto(CAMU)
+    captured = wait_for_camu_session(page, cancelled)
+    assert captured["data"]["logindetails"]["Type"] == "student"
+    assert captured["data"]["progressionData"][0]["StuID"] == "student-7"
+    assert any(cookie["value"] == "mock-session" for cookie in captured["cookies"])
+    context.close()
+
+    blocked_context = browser.new_context()
+    blocked_context.route("https://student.bennetterp.camu.in/**", lambda route: route.fulfill(
+        content_type="text/html", body="<p>Developer tools not allowed</p>"))
+    blocked_page = blocked_context.new_page()
+    blocked_page.goto(CAMU)
+    try:
+        wait_for_camu_session(blocked_page, cancelled)
+    except ProviderError as error:
+        assert "Developer tools not allowed" in str(error)
+        assert "ICS or CSV" in str(error)
+    else:
+        raise AssertionError("Expected the MyCamu browser restriction to be reported.")
+    blocked_context.close()
+
+
+def onboarding(browser, url):
+    context = browser.new_context(viewport={"width": 360, "height": 800}, color_scheme="dark")
+    page = context.new_page()
+    page.goto(url)
+    page.get_by_role("button", name="Open calendar").click()
+    expect(page.get_by_role("heading", name="Bring in your schedule")).to_be_visible()
+    expect(page.get_by_text("Ask whoever installed Daymark to enable Google sign-in.", exact=False)).to_be_visible()
+    expect(page.get_by_text("Ask whoever installed Daymark to enable Microsoft sign-in.", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Sign in to Bennett LMS")).to_be_visible()
+    expect(page.get_by_role("button", name="Try MyCamu Microsoft sign-in")).to_have_count(0)
+    page.get_by_text("Paste a Bennett LMS link or upload a timetable", exact=True).click()
+    expect(page.get_by_text("Automatic MyCamu sign-in and refresh are unavailable pending a supported integration.", exact=False)).to_be_visible()
+    bennett_calls = {"count": 0}
+
+    def bennett_result(route):
+        if bennett_calls["count"] == 1:
+            route.fulfill(status=422, json={"detail": "Try again later."})
+        else:
+            route.fulfill(json={"totals": {"event": 0, "task": 0}})
+        bennett_calls["count"] += 1
+
+    page.route("**/api/connections/bennett/browser", bennett_result)
+    page.get_by_role("button", name="Sign in to Bennett LMS").click()
+    expect(page.get_by_text("Bennett LMS sign-in successful. 0 events and 0 tasks imported.")).to_be_visible()
+    page.get_by_role("link", name="Settings", exact=True).click()
+    expect(page.get_by_role("button", name="Sign in to Bennett LMS")).to_be_visible()
+    page.get_by_role("button", name="Sign in to Bennett LMS").click()
+    expect(page.get_by_text("Try again later.")).to_be_visible()
+    page.get_by_role("button", name="Sign in to Bennett LMS").click()
+    expect(page.get_by_text("Bennett LMS sign-in successful. 0 events and 0 tasks imported.")).to_be_visible()
+    page.get_by_role("link", name="Settings", exact=True).click()
+    expect(page.get_by_role("button", name="Try MyCamu Microsoft sign-in")).to_have_count(0)
+    expect(page.get_by_role("button", name="Upload timetable")).to_be_visible()
+    expect(page.get_by_text("Automatic sign-in is unavailable pending a supported integration.", exact=False)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    page.get_by_role("button", name="Add link").click()
+    expect(page.get_by_label("Bennett LMS calendar export link")).to_be_focused()
+    for name, destination in [
+        ("Open Bennett LMS in a new tab", "https://lms.bennett.edu.in/calendar/export.php"),
+        ("Open MyCamu in a new tab", "https://student.bennetterp.camu.in/v2/?id=c535636f2d99a84e9bd26d345aaf04a9"),
+    ]:
+        context.route(destination, lambda route: route.fulfill(status=200, body="School sign-in fixture"))
+        link = page.get_by_role("link", name=name)
+        with page.expect_popup() as new_tab:
+            link.click()
+        popup = new_tab.value
+        expect(popup).to_have_url(destination)
+        assert popup.evaluate("window.opener === null")
+        popup.close()
+    page.get_by_role("link", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Upload timetable").click()
+    expect(page.get_by_label("Timetable file")).to_be_focused()
+    page.get_by_label("Timetable file").set_input_files({"name": "timetable.csv", "mimeType": "text/csv",
+        "buffer": b"kind,title\ntask,Plan campus study\n"})
+    page.get_by_role("button", name="Review import").click()
+    expect(page.get_by_text("Import review", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Confirm import").click()
+    expect(page.get_by_text("1 task imported.", exact=True)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    page.get_by_role("button", name="View calendar").click()
+    expect(page.get_by_role("heading", name="Calendar", exact=True)).to_be_visible()
+    context.close()
+
+
+def school_outlook_timetable(browser, url):
+    """School timetable controls use Microsoft consent and refresh routes only."""
+    context = browser.new_context(viewport={"width": 360, "height": 800})
+    page = context.new_page()
+    calls = {"start": 0, "sync": 0}
+    totals = {"event": 2, "task": 1, "course": 0, "attendance": 0}
+
+    def workspace(route):
+        data = route.fetch().json()
+        microsoft = data["connections"]["microsoft"]
+        microsoft.update(available=True, shared_calendars=True)
+        if calls["start"]:
+            microsoft.update(connected=True, state="ready", sync_state="success",
+                             synced=datetime.now(ZoneInfo("UTC")).isoformat(), totals=totals,
+                             access={"calendar": True, "tasks": True, "shared": calls["start"] > 1, "mail": False})
+        route.fulfill(json=data)
+
+    def start(route):
+        assert route.request.method == "POST"
+        calls["start"] += 1
+        route.fulfill(json={"url": url + "/?connection=connected&provider=microsoft#connect"})
+
+    def sync(route):
+        assert route.request.method == "POST"
+        calls["sync"] += 1
+        route.fulfill(json={"totals": totals})
+
+    page.route("**/api/workspace", workspace)
+    page.route("**/api/connections/microsoft/start?onboarding=true", start)
+    page.route("**/api/connections/microsoft/sync", sync)
+    page.goto(url)
+    page.get_by_role("button", name="Open calendar").click()
+    expect(page.get_by_text("If Bennett publishes or shares your timetable there", exact=False)).to_be_visible()
+    expect(page.get_by_role("link", name="Open MyCamu in a new tab")).to_be_visible()
+    page.get_by_role("button", name="Connect school Outlook").click()
+    expect(page.get_by_text("Reconnect Microsoft to grant shared calendar access.")).to_be_visible()
+    expect(page.get_by_text("Shared calendar access is granted.", exact=False)).to_have_count(0)
+    page.get_by_role("button", name="Reconnect school Outlook").click()
+    expect(page.get_by_text("Shared calendar access is granted. Bennett must still publish a timetable to your account.")).to_be_visible()
+    page.get_by_role("button", name="Refresh school Outlook").click()
+    expect(page.get_by_text("Outlook refreshed. 2 events and 1 task imported.")).to_be_visible()
+    page.get_by_role("link", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Refresh school Outlook").click()
+    expect(page.get_by_text("Outlook refreshed. 2 events and 1 task imported.")).to_be_visible()
+    expect(page.get_by_role("button", name="Try MyCamu Microsoft sign-in")).to_have_count(0)
+    assert calls == {"start": 2, "sync": 2}
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    context.close()
+
+
+def classic_outlook(browser, url):
+    context = browser.new_context(viewport={"width": 360, "height": 800})
+    page = context.new_page()
+    connected = False
+    totals = {"event": 1, "task": 1, "course": 0, "attendance": 0}
+
+    def workspace(route):
+        data = route.fetch().json()
+        outlook = data["connections"]["microsoft"]
+        outlook.update(graph_available=False, available=connected, desktop={"supported": True, "installed": True})
+        if connected:
+            outlook.update(mode="desktop", connected=True, state="ready", sync_state="success", totals=totals,
+                           access={"calendar": True, "tasks": True, "shared": False, "mail": False},
+                           synced=datetime.now(ZoneInfo("UTC")).isoformat())
+        route.fulfill(json=data)
+
+    def connect(route):
+        nonlocal connected
+        assert route.request.method == "POST"
+        assert route.request.post_data_json == {"account": ""}
+        connected = True
+        route.fulfill(json={"totals": totals})
+
+    page.route("**/api/workspace", workspace)
+    page.route("**/api/connections/microsoft/desktop", connect)
+    page.goto(url)
+    page.get_by_role("button", name="Open calendar").click()
+    page.get_by_role("button", name="Connect Classic Outlook").click()
+    expect(page.get_by_text("1 event and 1 task imported.", exact=True).first).to_be_visible()
+    expect(page.get_by_role("button", name="Reconnect Classic Outlook")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    context.close()
+
+
 @contextmanager
 def serve(password=""):
     port = free_port()
     url = f"http://localhost:{port}"
-    with tempfile.TemporaryDirectory() as temp:
-        env = {**os.environ, "DAYMARK_ORIGIN": url, "DAYMARK_DB": str(Path(temp) / "smoke.sqlite3"),
-               "DAYMARK_PASSWORD": password, "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "", "DAYMARK_BENNETT_ICS": ""}
-        server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
-                                   "--port", str(port), "--no-access-log"], cwd=ROOT, env=env)
-        try:
-            wait_for_server(url, server)
-            yield url
-        finally:
-            server.terminate()
-            server.wait(timeout=8)
+    # On Windows the uvicorn process can hold sqlite's .lock/.wal briefly after
+    # terminate(); use ignore_cleanup_errors so a transient lock does not fail
+    # the run after everything passed.
+    temp = tempfile.mkdtemp(prefix="daymark-smoke-")
+    env = {**os.environ, "DAYMARK_ORIGIN": url, "DAYMARK_DB": str(Path(temp) / "smoke.sqlite3"),
+           "DISPLAY": os.getenv("DISPLAY") or ":99",
+           "DAYMARK_PASSWORD": password, "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "", "DAYMARK_BENNETT_ICS": "",
+           "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": "", "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "",
+            "DAYMARK_MICROSOFT_CLIENT_ID": "", "DAYMARK_MICROSOFT_CLIENT_SECRET": "",
+            "DAYMARK_MICROSOFT_DESKTOP_CLIENT_FILE": ""}
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
+                               "--port", str(port), "--no-access-log"], cwd=ROOT, env=env)
+    try:
+        wait_for_server(url, server)
+        yield url
+    finally:
+        server.terminate()
+        server.wait(timeout=8)
+        for _ in range(10):
+            try:
+                shutil.rmtree(temp, ignore_errors=False)
+                break
+            except PermissionError:
+                time.sleep(0.2)
+        else:
+            shutil.rmtree(temp, ignore_errors=True)
 
 
 def main():
@@ -243,16 +616,24 @@ def main():
         browser = playwright.chromium.launch(executable_path=os.getenv("DAYMARK_CHROMIUM"),
                                              args=["--no-sandbox"])
         try:
+            school_windows(browser)
             with serve() as url:
                 exercise(browser, url)
                 mobile(browser, url)
+            with serve() as url:
+                onboarding(browser, url)
+            with serve() as url:
+                school_outlook_timetable(browser, url)
+            with serve() as url:
+                classic_outlook(browser, url)
             password = secrets.token_urlsafe(24)
             with serve(password) as url:
                 for width, height in [(1366, 900), (820, 1180), (390, 844)]:
                     protected_login(browser, url, password, width, height)
+                protected_revocation(browser, url, password)
         finally:
             browser.close()
-    print("Chromium desktop, tablet, mobile, login and offline workflows passed.")
+    print("Chromium desktop, tablet, mobile, onboarding, login and offline workflows passed.")
 
 
 if __name__ == "__main__":

@@ -25,7 +25,10 @@ def as_time(value: str) -> datetime:
 def canonical(value: str) -> str:
     if len(value) == 10:
         return as_day(value).isoformat()
-    return as_time(value).astimezone(timezone.utc).isoformat(timespec="milliseconds")
+    try:
+        return as_time(value).astimezone(timezone.utc).isoformat(timespec="milliseconds")
+    except OverflowError as error:
+        raise ValueError("Date and time is outside the supported range") from error
 
 
 class Input(BaseModel):
@@ -58,18 +61,20 @@ class Record(Input):
 
     @model_validator(mode="after")
     def dates_match(self):
+        # Older clients may send optional date fields as empty strings.
+        # For every record kind, populated start/end values must be real dates.
+        self.start = canonical(self.start) if self.start else None
+        self.end = canonical(self.end) if self.end else None
+        self.due = as_day(self.due).isoformat() if self.due else None
+        self.repeat_until = as_day(self.repeat_until).isoformat() if self.repeat_until else None
         if self.kind == "event":
             if not self.start or not self.end or (len(self.start) == 10) != (len(self.end) == 10):
                 raise ValueError("Events need matching start and end date types")
-            self.start, self.end = canonical(self.start), canonical(self.end)
             if self.start >= self.end:
                 raise ValueError("End must follow start")
-        if self.due:
-            as_day(self.due)
         if self.kind == "attendance" and (not self.due or not self.course):
             raise ValueError("Attendance needs a date and subject code")
         if self.repeat_until:
-            as_day(self.repeat_until)
             if self.repeat_until < (self.due or (self.start if self.start and len(self.start) == 10 else "")):
                 raise ValueError("Repeat end must follow the first day")
         if self.repeat != "none" and self.kind == "task" and not self.due:

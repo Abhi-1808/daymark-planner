@@ -1,5 +1,8 @@
 # Secrets and local OAuth state
 credentials.json
+google-desktop-client.json
+microsoft-desktop-client.json
+*.token-key
 google-token.json
 google-token.json.tmp
 outlook-connection.json*
@@ -16,7 +19,12 @@ camu-session.json.tmp
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite3.lock
+*.sqlite.lock
+*.db.lock
 *.ics
+daymark.csv
+daymark-backup*.json
 daymark-manual-items*.csv
 
 # Python

@@ -1,1 +1,3 @@
-playwright>=1.51,<2
+-r requirements-desktop.txt
+pip-audit
+pip-tools>=7.4,<9

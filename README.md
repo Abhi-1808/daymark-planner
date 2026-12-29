@@ -15,15 +15,18 @@ git clone https://github.com/Abhi-1808/daymark-planner.git
 cd daymark-planner
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-npm --prefix frontend ci
+python -m pip install --require-hashes -r requirements-desktop.lock
+python -m playwright install chromium
+npm --prefix frontend ci --include=dev
 npm --prefix frontend run build
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 In Windows PowerShell, use `py -3 -m venv .venv` to create the environment. Skip the `source` line and use `./.venv/Scripts/python.exe` in place of `python` in the install and launch commands.
 
-Open [http://localhost:8000](http://localhost:8000). The Bennett University Library cover opens the month calendar. A local workspace shows **Open calendar**. To demonstrate sign-in, set your own `DAYMARK_PASSWORD` of at least 12 characters in `.env` and restart Daymark. **Log in** then opens Calendar, and **Settings → Sign out** returns to the cover.
+Open [http://localhost:8000](http://localhost:8000) and select **Open calendar**. An empty workspace starts at **Bring in your schedule**, where you can connect accounts, import a timetable, or skip to Calendar. To demonstrate sign-in, set a `DAYMARK_PASSWORD` of at least 12 characters in `.env` and restart Daymark. **Settings → Sign out** returns to the cover.
+
+The desktop requirements include the Bennett LMS sign-in browser and Windows Classic Outlook support. For a lightweight server without these integrations, use `requirements.txt` instead. You can review the planner with sample data and synthetic tests without registering any provider applications.
 
 ### Demo on a laptop and phone
 
@@ -48,13 +51,13 @@ Open [http://localhost:8000](http://localhost:8000). The Bennett University Libr
 
 | Source | How it connects |
 | --- | --- |
-| Google Calendar and Tasks | Register a Google OAuth web app, then connect it in Settings to read your calendars and task lists. |
-| Microsoft Outlook | Register a Microsoft Entra web app for read-only calendar sync. Optional inbox headers let you turn selected messages into local tasks. |
-| Bennett LMS | Import an ICS export or configure your own LMS calendar subscription link for scheduled sync. The feed contains the events your LMS calendar makes available. |
-| MyCamu | Import an authorized ICS file or use the Daymark CSV template. Scheduled refresh can follow a timetable file on the device running Daymark. |
-| Other sources | Import ICS or CSV in Settings, or export a spreadsheet-friendly CSV. |
+| Google Calendar and Tasks | With publisher-supplied Desktop OAuth configuration, sign in once to read your calendars and task lists. Self-hosted web installations use their own server registration. |
+| Microsoft Outlook | Sign in with the publisher's public desktop app registration to import Outlook calendars and Microsoft To Do tasks. Classic Outlook for Windows can import the selected account's local calendar and Tasks folder while Outlook is running. Optional inbox headers let you turn selected messages into local tasks. |
+| Bennett LMS | Sign in on Bennett's calendar export page from Daymark on the local desktop to import and refresh automatically. A calendar subscription link or ICS file also works. |
+| MyCamu | Connect school Outlook to automatically import calendars shared with your school account if Bennett publishes the timetable there. Direct automatic MyCamu login remains unavailable. Authorized ICS/CSV import and local timetable file refresh are available. |
+| Other sources | Review and confirm authorized ICS or CSV files in Settings. Choose whether to merge records or replace the selected imported source. Export a spreadsheet-friendly CSV. |
 
-Provider registration, campus exports, CSV examples, and private phone access are covered in the [setup guide](docs/setup.md). Account consent and live feed availability depend on the provider and your institution.
+Provider registration, campus exports, CSV examples, and private phone access are covered in the [setup guide](docs/setup.md). The release maintainer supplies any required OAuth desktop application registration. Students use their own login and consent and do not enter API keys or client secrets. A source checkout cannot connect to Google or Microsoft Graph until the appropriate app registration is configured. Account consent and live feed availability depend on the provider and your institution.
 
 ## Why keep the data local?
 
@@ -72,22 +75,23 @@ Daymark uses Calibri where available and bundles [Carlito](https://github.com/go
 
 ## What works offline?
 
-A supported browser can reopen the last loaded workspace after the app has been loaded online. The service worker caches the app files, and the browser stores a separate read-only snapshot of your planner. Edits and sync need a connection to the server. Reminders use browser notifications while Daymark is open. Signing out of a password-protected workspace clears the browser snapshot.
+A supported browser can reopen an unprotected local workspace in read-only mode after it has been loaded online. The service worker caches the app files, and the browser stores a separate planner snapshot only for unprotected workspaces. Password-protected data is excluded from the persistent browser snapshot and reopening it requires an authenticated connection to the server. Edits and sync always need a connection to the server. Reminders use browser notifications while Daymark is open.
 
 ## How do I develop and test it?
 
 The FastAPI backend is in `backend/`, the React and Tailwind interface is in `frontend/`, and the Flutter Android client is in `mobile/`.
 
 ```bash
-npm --prefix frontend test
-python -m unittest discover -s tests -p 'test_api.py' -v
-npm --prefix frontend run build
-python -m pip install -r requirements-dev.txt
+python -m pip install --require-hashes -r requirements-dev.lock
 python -m playwright install chromium
+python -m unittest discover -s tests -p 'test_*.py' -v
+npm --prefix frontend ci --include=dev
+npm --prefix frontend test
+npm --prefix frontend run build
 python tests/browser_smoke.py
 ```
 
-The browser smoke suite uses a temporary database to exercise desktop and mobile workflows, theme switching, imports, and offline reloads. Set `DAYMARK_CHROMIUM` to use an existing Chromium executable. Provider tests use fixtures, so they can check sync without campus or personal accounts.
+The browser smoke suite uses a temporary database to exercise desktop and mobile workflows, theme switching, import review, and offline reloads. Set `DAYMARK_CHROMIUM` to use an existing Chromium executable. Provider tests use fixtures, so they can check sync without campus or personal accounts. CI runs the backend and browser checks on Linux and Windows and builds the Android client on Linux. See [Contributing](CONTRIBUTING.md) for the review process.
 
 For hot reload, start the backend with `DAYMARK_ORIGIN=http://localhost:5173`, then run `npm --prefix frontend run dev` in a second terminal and open [http://localhost:5173](http://localhost:5173). Use the production build to test install and offline behavior.
 
