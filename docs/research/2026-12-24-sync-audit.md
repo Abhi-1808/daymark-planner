@@ -13,12 +13,12 @@ Five fixable findings were implemented and covered by six regression tests
 
 ## Verified improvements
 
-| Claim | Result |
-| --- | --- |
-| Older sync-state tables upgrade | The regression suite migrated a populated six-column table, reopened it twice, retained the last success and wrote new counts. |
-| A revoked grant pauses scheduled retries | A mock token endpoint returning `invalid_grant` received one call over multiple scheduled cycles, then the state became `needs_sign_in`. |
+| Claim                                      | Result                                                                                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Older sync-state tables upgrade            | The regression suite migrated a populated six-column table, reopened it twice, retained the last success and wrote new counts.                            |
+| A revoked grant pauses scheduled retries   | A mock token endpoint returning `invalid_grant` received one call over multiple scheduled cycles, then the state became `needs_sign_in`.                  |
 | One provider failure leaves others running | An injected Bennett failure allowed MyCamu to finish and refresh on a later cycle. Restarting after an interrupted run produced `error` and `busy=false`. |
-| Periodic sync counts | Ordinary provider sync compared stored payloads; an identical second Bennett refresh reported zero new and zero updated. |
+| Periodic sync counts                       | Ordinary provider sync compared stored payloads; an identical second Bennett refresh reported zero new and zero updated.                                  |
 
 ## Remaining release-scope gap
 

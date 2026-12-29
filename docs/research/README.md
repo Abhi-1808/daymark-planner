@@ -13,15 +13,15 @@ session files were committed.
 
 ## Timeline
 
-| Date | Review | What it found | Status today |
-| --- | --- | --- | --- |
-| 2026-12-23 | [Sync and import audit](2026-12-23-sync-audit.md) | Schema migration, OAuth retry, concurrent sync, browser-import accounting | Fixed |
-| 2026-12-24 | [Sync and import audit, correction pass](2026-12-24-sync-audit.md) | MyCamu week-scoped import, relabeled provider errors, regression coverage | Fixed |
-| 2026-12-25 | [Sync review](2026-12-25-sync-audit.md) | Eight sync/data failures (timezone pruning, overlapping weeks, stale writes, 403 quota misclassified) | Fixed |
-| 2026-12-25 | [Recovery and folder audit](2026-12-25-recovery-audit.md) | The missing connectors survived on disk in `project_phython` | Connectors recovered |
-| 2026-12-26 | [MyCamu sign-in review](2026-12-26-mycamu-review.md) | Three OTP/session defects; portal restricts automated sign-in | Automatic sign-in disabled |
-| 2026-12-27 | [Connection roadmap](2026-12-27-connection-roadmap.md) | Ranked paths to the sign-in-once timetable goal | See roadmap |
-| 2026-12-29 | [Beta audit](2026-12-29-beta-audit.md) | Three data-integrity P0s, CSV escaping, purge, sync ownership, backup | Fixed / tracked |
+| Date       | Review                                                             | What it found                                                                                         | Status today               |
+| ---------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | -------------------------- |
+| 2026-12-23 | [Sync and import audit](2026-12-23-sync-audit.md)                  | Schema migration, OAuth retry, concurrent sync, browser-import accounting                             | Fixed                      |
+| 2026-12-24 | [Sync and import audit, correction pass](2026-12-24-sync-audit.md) | MyCamu week-scoped import, relabeled provider errors, regression coverage                             | Fixed                      |
+| 2026-12-25 | [Sync review](2026-12-25-sync-audit.md)                            | Eight sync/data failures (timezone pruning, overlapping weeks, stale writes, 403 quota misclassified) | Fixed                      |
+| 2026-12-25 | [Recovery and folder audit](2026-12-25-recovery-audit.md)          | The missing connectors survived on disk in `project_phython`                                          | Connectors recovered       |
+| 2026-12-26 | [MyCamu sign-in review](2026-12-26-mycamu-review.md)               | Three OTP/session defects; portal restricts automated sign-in                                         | Automatic sign-in disabled |
+| 2026-12-27 | [Connection roadmap](2026-12-27-connection-roadmap.md)             | Ranked paths to the sign-in-once timetable goal                                                       | See roadmap                |
+| 2026-12-29 | [Beta audit](2026-12-29-beta-audit.md)                             | Three data-integrity P0s, CSV escaping, purge, sync ownership, backup                                 | Fixed / tracked            |
 
 ## Documents in this repository
 
