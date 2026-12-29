@@ -117,8 +117,8 @@ to a GitHub issue to be filed from this document.
 
 ### Documentation
 
-- Staged architecture reports (`docs/camu-architecture-report.*`) predate the
-  final MyCamu decision and should be revised before public sharing.
+- The stale architecture reports (`docs/camu-architecture-report.*`) were removed;
+  `docs/camu-architecture.md` and the ADR are the current source of truth.
 
 ---
 
@@ -182,9 +182,10 @@ periodic dependency audits.
 Status: not started.
 
 **10. [docs] Revise architecture reports to match final MyCamu decision**
-Update `docs/camu-architecture-report.html/.pdf` to remove obsolete
-session-paste and direct-credential options before public sharing.
-Status: pending.
+The stale `docs/camu-architecture-report.html/.pdf` (which recommended
+session-paste and direct-credential options) were removed; the current
+`docs/camu-architecture.md` and ADR carry the final decision.
+Status: done.
 
 **11. [ux] Large-workspace polling and status clarity**
 Add lightweight revision/status polling instead of full-workspace refresh;
