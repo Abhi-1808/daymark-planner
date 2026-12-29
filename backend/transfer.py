@@ -12,11 +12,23 @@ from .models import Record
 
 MAX_ROWS = 10000
 CSV_FIELDS = tuple(Record.model_fields)
-TEXT_FIELDS = ("title", "notes", "course", "location")
+TEXT_FIELDS = ("title", "notes", "course", "location", "parent")
 DATE_FIELDS = ("start", "end", "due", "repeat_until")
 LIST_FIELDS = ("skip_days", "completed_days")
 BOOLEAN_FIELDS = ("done", "busy")
-FORMULA_PREFIX = "=+-@\t\r\n"
+FORMULA_PREFIX = "=+-@\t\r\n＝＋－＠"
+
+
+def formula_risk(value):
+    stripped = value.lstrip()
+    return bool(value and (value[0] in FORMULA_PREFIX
+                           or (stripped and stripped[0] in FORMULA_PREFIX)))
+
+
+def needs_apostrophe_escape(value):
+    # Escape both formula-looking cells and genuine leading apostrophes
+    # immediately before formula text, so round trips preserve the latter.
+    return formula_risk(value.lstrip("'"))
 
 
 def identity(*parts):
@@ -35,6 +47,13 @@ def text_value(value, limit):
 
 
 def parse_csv(raw, zone):
+    try:
+        return _parse_csv(raw, zone)
+    except csv.Error as error:
+        raise ValueError("CSV has malformed quoting or an oversized field") from error
+
+
+def _parse_csv(raw, zone):
     reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
     fields = reader.fieldnames or []
     if not {"kind", "title"}.issubset(fields):
@@ -51,9 +70,7 @@ def parse_csv(raw, zone):
             data = {key: value.strip() for key, value in row.items() if key in CSV_FIELDS and value}
             for key in TEXT_FIELDS:
                 value = data.get(key, "")
-                # Accept a leading apostrophe as an explicit escape hatch for
-                # users who want to preserve a formula-looking string.
-                if value.startswith("'") and len(value) > 1 and value[1] in FORMULA_PREFIX:
+                if value.startswith("'") and needs_apostrophe_escape(value):
                     data[key] = value[1:]
             for key in DATE_FIELDS:
                 if key not in data or len(data[key]) == 10 or key not in ("start", "end"):
@@ -83,12 +100,10 @@ def write_csv(records):
     writer.writeheader()
     for record in records:
         row = {key: record[key] for key in (*CSV_FIELDS, "source")}
-        for key in TEXT_FIELDS:
-            value = row[key]
-            # Escape any field that could be interpreted as a formula by a
-            # spreadsheet. A leading apostrophe is a conventional escape that
-            # keeps the value as text in Excel/Sheets/LibreOffice.
-            if value and value[0] in FORMULA_PREFIX:
+        # Escape every string cell, including fields in older stored records
+        # that predate the current date and other model validation.
+        for key, value in row.items():
+            if isinstance(value, str) and needs_apostrophe_escape(value):
                 row[key] = "'" + value
         for key in LIST_FIELDS:
             row[key] = json.dumps(row[key], separators=(",", ":"))
@@ -104,6 +119,8 @@ def event_date(value, zone):
 
 def parse_ics(raw, zone, source, today=None):
     calendar = Calendar.from_ical(raw)
+    if not isinstance(calendar, Calendar):
+        raise ValueError("ICS requires a VCALENDAR component")
     start, end = bounds(zone, today)
     occurrences = recurring_ical_events.of(calendar, components=("VEVENT", "VTODO")).between(start, end)
     records = {}
