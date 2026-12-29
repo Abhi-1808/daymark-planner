@@ -52,6 +52,25 @@ outcome, imported count, last refresh, and whether a known change arrives after
 a restart. Never paste credentials, session tokens, private calendar links, or
 personal schedules into issues.
 
+## Dependency auditing
+
+Run the same dependency checks CI runs, against the locked versions:
+
+```bash
+# Python runtime dependencies (hash-locked)
+python -m pip_audit -r requirements.lock --progress-spinner off
+
+# Frontend production and full dependency trees
+npm --prefix frontend audit --audit-level=high
+npm --prefix frontend audit
+```
+
+Regenerate `requirements.lock` after editing `requirements.txt`:
+
+```bash
+python -m piptools compile --generate-hashes --strip-extras --output-file requirements.lock requirements.txt
+```
+
 ## Reporting a defect
 
 Open an issue using the **Bug report** template and include:

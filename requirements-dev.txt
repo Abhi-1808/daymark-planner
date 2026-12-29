@@ -1,1 +1,2 @@
 -r requirements-desktop.txt
+pip-audit

@@ -45,6 +45,8 @@ jobs:
           fi
       - name: Check API and connectors
         run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Audit Python dependencies
+        run: python -m pip_audit -r requirements.lock --progress-spinner off
       - name: Check and build the frontend
         run: |
           npm --prefix frontend ci --include=dev
