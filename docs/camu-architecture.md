@@ -1,143 +1,40 @@
-# MyCamu (camu.in) architecture map
+# MyCamu architecture map
 
-This document records everything discovered about the MyCamu web app from its
-public front-end bundles served at `https://camu.in` (the `/v2` React app and
-the legacy `/app/login` AngularJS app). It exists so the Daymark MyCamu
-importer can target real endpoints instead of guessing.
+**Current decision (29 December 2026)**
 
-Everything here is **read-only discovery of public client code**. No account
-credentials were used, no endpoints were attacked, and no authorization was
-bypassed.
+Daymark supports authorized timetable files and school Outlook calendars that the signed-in user can access. Direct MyCamu automatic sign-in and session refresh are disabled until the provider or institution confirms a supported integration. See the [integration decision](adr/0001-mycamu-timetable-sync.md) and [setup instructions](setup.md#bennett-lms-and-mycamu).
 
----
+## Observed web application
 
-## 1. Surfaces and hosts
+Earlier read-only inspection of public front-end bundles at [camu.in](https://camu.in/) identified a legacy AngularJS application and a newer React application. The newer client communicates with same-origin JSON services. The legacy application uses browser sessions.
 
-| Surface               | URL                              | Stack                                                                              |
-| --------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
-| Legacy login / portal | `https://camu.in/app/login/`     | AngularJS (`login_combined.min.js`)                                                |
-| Current app           | `https://camu.in/v2`             | React + webpack (`main.cbadc3b487.js`, lazy chunks `/v2/static/js/<id>.<hash>.js`) |
-| API base              | `https://camu.in/...`            | same origin (`baseUrl = "/"`), REST JSON                                           |
-| Camu Case bridge      | `https://camu.in/camu-case-api/` | `POST /sso/token`, `POST /sso/session`                                             |
+The public client code suggests multiple authentication paths and multi-factor authentication. The institution may use Microsoft single sign-on. The user's live Bennett sign-in reportedly displayed a restriction on automated browser access. A student-account API contract, authorization scope, and token renewal mechanism for third-party desktop apps remain unconfirmed.
 
----
+The older findings describe client implementation details at a point in time. They do not establish permission to call internal APIs or their stability for Bennett's current tenant.
 
-## 2. Request authentication
+## Timetable data
 
-- **v2 React app** sends on every API call:
-  - `Authorization: Bearer <jwtToken>` (read from `localStorage.getItem('jwtToken')`)
-  - `appVersion: v2`
-  - `credentials: true` (cookies are also sent)
-- **Legacy app** relies on cookies only after login.
-- An axios-style client uses request/response interceptors; a 401 triggers
-  session handling.
-- `localStorage` keys seen: `jwtToken` (read), `mappedID`, `persist:v2`.
+Static client inspection identified weekly timetable views and printable timetable reports. The observed data includes lesson dates, start and end times, course information, room or faculty information, and period details. A report may be a useful authorized file-import source, but its format and availability to Bennett students require confirmation.
 
----
+Importer fixtures in Daymark verify explicit timezone handling, lesson identity, and complete-window replacement. For a provider integration, confirm these fields and the response's date coverage with a documented contract or authorized sample before treating a response as a complete snapshot. A valid empty timetable requires clear evidence that the requested period contains no active lessons.
 
-## 3. Endpoint resolution
+## Supported paths
 
-`getApiEndpoint(key)` maps a symbolic key to a path. Relevant entries:
+| Path | Requirements and status |
+| --- | --- |
+| Authorized ICS/CSV import | Supported. The user chooses a file and reviews the merge or replacement before confirming. A local file configured through DAYMARK_CAMU_FILE may refresh while Daymark runs. |
+| School Outlook calendar | Supported through an authorized Microsoft Graph account. The timetable must already appear in a calendar accessible to the student. Bennett's complete timetable publication remains unverified. |
+| Institution-provided calendar subscription | Candidate. Bennett or Camu would need to provide a supported personal or section calendar feed with known refresh semantics. |
+| Documented student-scoped API | Candidate. An institution-approved application registration, delegated authorization, and documented read-only timetable contract are needed. |
 
-| Key                                         | Path                                         | Purpose                         |
-| ------------------------------------------- | -------------------------------------------- | ------------------------------- |
-| `STUDENTTIMETABLE_STUID`                    | `/StudentTimetable/{studId}`                 | Student timetable by student id |
-| `SCHEDULE_GET_TT_WEEKLY_HOLISTIC_VIEW`      | `/schedule/get-tt-weekly-holistic-view`      | Weekly timetable grid           |
-| `SCHEDULE_DOWNLOAD_TT_HOLISTIC_VIEW_REPORT` | `/schedule/download-tt-holistic-view-report` | Printable/report timetable      |
-| `STUDENTTIMETABLE_REPORT`                   | `/StudentTimetable/report`                   | Student timetable report        |
+Camu publishes information about institutional REST API and authentication integration capabilities. These public descriptions do not identify a supported Bennett student timetable endpoint or specify all the access conditions. [Product technology](https://camudigitalcampus.com/product-technology/) · [Interfacing capabilities](https://camudigitalcampus.com/camu-interfacing-capabilities/)
 
-The full key table is large (hundreds of entries) covering students, courses,
-attendance, activities, health, scholarships, boarding, etc.
+## Integration verification
 
----
+1. Ask Bennett IT whether the complete class timetable is already shared through Microsoft 365, a supported calendar subscription, or a documented Camu API.
+2. Confirm supported authorization, timetable coverage, stable identifiers, time conventions, and cancellation behavior.
+3. With a consenting account or institution-provided fixture, compare the current and next three weeks with the normal portal.
+4. Verify a later schedule change and cancellation appear after Daymark restart and refresh.
+5. Verify failed and incomplete responses preserve the earlier data, and revoked access requires reconnection.
 
-## 4. Login flow (legacy `/app/login`)
-
-The form posts **client-encrypted** credentials, not plaintext:
-
-```
-GET  /app/login/  -> reads _gpival / SJCL key from page JS
-POST /login.do    { name, pwd, head, dtype: "W" }   (values encrypted client-side)
-```
-
-On success the server **sets a session cookie** (no bearer JWT in this
-response). The response `data` contains:
-
-```
-id, mappedID, InId, loginId, staffType, camuVr, progCrsPln,
-mfaEmail, mfaSms, isNewLms, isShowExpiryModel, isDrcc, isCcAdm, pc
-```
-
-`processLoginSuccess` stores `localStorage["mappedID"] = data.id`,
-persists user details under `localStorage["persist:v2"]`, then redirects:
-
-- staff teaching + new LMS -> `lms`
-- `camuVr === "NC"` -> `/v2`
-- otherwise -> `index`
-
-If MFA is enabled (`mfaEmail` / `mfaSms` / TOTP), login stops at a challenge:
-
-```
-POST /<otp send>            request OTP (email/sms/totp)
-POST /verify-login-otp      { otp, staffId, InId, loginId }  -> final login data
-```
-
-So: **cookie session after `/login.do`; MFA is an extra challenge step.**
-
----
-
-## 5. Auth / OTP endpoint keys (legacy)
-
-```
-LOGINDO            /login.do
-MOBILELOGINDO      /login.do          (mobile basic-auth variant)
-AUTH_TOKEN_LOGIN   /authenticate      (api-key style)
-+ OTP send / verify-login-otp         (MFA challenge)
-```
-
----
-
-## 6. Timetable data
-
-- There is **no public ICS/calendar export endpoint** in the client bundles.
-- Timetable is JSON rows (per-day slots: course code, subject, start/end time,
-  room/faculty, period), fetched with the student/term ids from the login
-  session (`mappedID`, `InId`, `loginId`, `progCrsPln`).
-- The v2 app calls these through a `timetableService` wrapper.
-- Printable report endpoints: `SCHEDULE_DOWNLOAD_TT_HOLISTIC_VIEW_REPORT`,
-  `STUDENTTIMETABLE_REPORT`.
-
----
-
-## 7. Security observations (not exploited)
-
-- Login credentials are **encrypted client-side** (SJCL) before POST.
-- **MFA** (email/SMS/TOTP) blocks silent re-login.
-- Two parallel auth mechanisms: cookie (legacy) and bearer `jwtToken` (v2).
-- Internal, undocumented APIs; paths/keys change across releases.
-- Several endpoints put a user id in the path (e.g. `/StudentTimetable/{studId}`,
-  `/activities/getactivitylistbypersonid/{id}`, `/activities/getStudentDetailsById/{id}`).
-  Whether they enforce per-user authorization is **unknown and was not tested**.
-  Any suspected authorization gap should be reported privately to Camu/Bennett IT,
-  not exploited.
-
----
-
-## 8. Options for Daymark
-
-| Option                | How                                                                     | Risk                   | Fit                                 |
-| --------------------- | ----------------------------------------------------------------------- | ---------------------- | ----------------------------------- |
-| A. File/link upload   | User exports ICS/CSV or drops a file                                    | none                   | safe fallback (shipped)             |
-| F. Paste `jwtToken`   | User logs in in their browser, copies token; Daymark calls API on timer | token expires; fragile | best balance: no password, MFA-safe |
-| B/E. Credential login | Replicate SJCL login, store creds encrypted, refresh on timer           | MFA, fragility, ToS    | fully automated, riskiest           |
-| D. Headless browser   | Playwright logs in and scrapes                                          | very fragile, heavy    | last resort                         |
-
-### Recommended path
-
-- Start with **Option F** (paste `jwtToken`): no password stored, works with
-  MFA, uses the real timetable API, simplest to build.
-- Map the timetable JSON to `Record(kind="event", ...)` under `camu-feed`,
-  replacing the snapshot on each successful sync like Bennett.
-- Keep the existing file-upload / CSV path as the fallback.
-- For full automation later, add Option B/E with encrypted credentials, an MFA
-  prompt at connect, and session reuse until expiry.
+The project keeps the ordinary portal sign-in and authorized import available while these integration details are unresolved.

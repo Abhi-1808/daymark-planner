@@ -10,7 +10,7 @@ For self-hosted OAuth, generate a token encryption key and save it in `DAYMARK_T
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Keep `.env` private. Keep the encryption key with any private database backup if you want to restore existing connections. If the key is lost, reconnect the providers with a new key.
+Keep `.env` private. Keep the encryption key with any private database backup if you want to restore existing connections. If the key is lost, reconnect the providers with a new key. Desktop installations generate a local key for OAuth and calendar subscriptions. Students sign in through the relevant provider and grant consent. They do not need API keys or OAuth client secrets. A developer reviewing an unconfigured checkout can use the sample workspace and synthetic provider tests.
 
 ## Google Calendar and Tasks
 
@@ -36,38 +36,80 @@ The app requests the OpenID `openid` scope to distinguish Google accounts and cl
 
 ## Microsoft Outlook
 
-1. Register a Microsoft Entra application. Select the supported account type that matches the account you plan to use.
-2. Add a **Web** redirect URI of `http://localhost:8000/api/connections/microsoft/callback`, using the configured origin if it differs.
-3. Add Microsoft Graph delegated `Calendars.ReadBasic` and `Tasks.Read`, and allow `offline_access`. A university tenant may require administrator consent.
-4. Add a client secret and set `DAYMARK_MICROSOFT_CLIENT_ID` and `DAYMARK_MICROSOFT_CLIENT_SECRET`. Keep `DAYMARK_MICROSOFT_TENANT=common` for an app that supports the relevant multiple account types, or use the tenant ID for a single-tenant registration.
-5. Restart and choose **Settings → Connected accounts → Microsoft Outlook → Connect**.
+### Local Windows app
+
+The local app uses the system browser, authorization code with PKCE, and a Microsoft Entra **public client**. The release maintainer registers the application once:
+
+1. Select the account types the app supports.
+2. Under **Authentication → Add a platform**, choose **Mobile and desktop applications** and register `http://localhost:8000/api/connections/microsoft/callback`. Enable **Allow public client flows**.
+3. Add Microsoft Graph delegated `Calendars.ReadBasic` and `Tasks.Read` permissions. A university tenant may require administrator consent.
+4. Copy `microsoft-desktop-client.example.json` to `microsoft-desktop-client.json` and fill in the registered Application (client) ID and tenant. Include this public configuration beside the installed app. Alternatively, configure `DAYMARK_MICROSOFT_CLIENT_ID` and `DAYMARK_MICROSOFT_TENANT` during packaging. Leave `DAYMARK_MICROSOFT_CLIENT_SECRET` empty. Students do not provide OAuth credentials.
+5. Run the app at `http://localhost:8000`, then choose **Settings → Connected accounts → Microsoft Outlook → Connect**.
+
+The local app creates and reuses an encryption key for stored refresh tokens. New Windows desktop workspaces use `%LOCALAPPDATA%\Daymark`; existing database locations are preserved. Microsoft Entra ignores the port when matching localhost redirect URIs, but the path must match. Do not register multiple localhost redirect URIs that differ only by port. See [desktop app registration](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-app-configuration) and [localhost redirect URI rules](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url).
+
+An existing Daymark registration from the original planner may already use `http://localhost:8000/api/outlook/callback`. To reuse that registration, set `"callback_path": "/api/outlook/callback"` in the local Microsoft desktop metadata. Sign in again to authorize the current planner and its requested permissions.
+
+If Bennett publishes its timetable to students' Outlook calendars, Daymark can import it along with other Outlook events. For calendars shared with the signed-in user, register delegated `Calendars.Read.Shared` and set `shared_calendars` to true in the release metadata (or `DAYMARK_MICROSOFT_SHARED_CALENDARS=1`). Reconnect Microsoft to grant that access. This requires the calendar to have been shared with the student by its owner. Bennett timetable publication has not been verified. [Reading shared calendars](https://learn.microsoft.com/en-us/graph/outlook-get-shared-events-calendars)
+
+### Self-hosted HTTPS web server
+
+1. Register a Microsoft Entra **Web** application and add `https://your-host/api/connections/microsoft/callback` as its redirect URI. Use the exact configured `DAYMARK_ORIGIN`.
+2. Add Microsoft Graph delegated `Calendars.ReadBasic` and `Tasks.Read`, and allow `offline_access`. A university tenant may require administrator consent.
+3. Set `DAYMARK_MICROSOFT_CLIENT_ID` and `DAYMARK_MICROSOFT_CLIENT_SECRET` in the server's private `.env`. Keep `DAYMARK_MICROSOFT_TENANT=common` for supported multi-account registration or set the tenant ID for a single-tenant app.
+4. Restart and choose **Settings → Connected accounts → Microsoft Outlook → Connect**.
 
 Daymark imports events from your Outlook calendars and tasks from your Microsoft To Do lists. For an existing Outlook connection, choose **Reconnect Microsoft** in Settings and approve the new tasks permission. Existing calendar access continues to sync until you reconnect.
 
+The granted permissions determine which sources refresh. If Calendar or To Do access is missing, Daymark shows a reconnect message and refreshes the permitted source. Previously imported items from a no-longer-permitted source are removed on a successful refresh.
+
 To use email reminders, add the delegated `Mail.ReadBasic` permission, set `DAYMARK_MICROSOFT_MAIL=1`, restart, and reconnect. Use **Outlook inbox reminders** to read up to 25 recent headers and select a message to create a local task. Daymark does not fetch message bodies or send email.
+
+### Classic Outlook on Windows
+
+If the university requires administrator approval for Graph, Daymark also supports the documented Classic Outlook desktop object model. Install the desktop requirements (`python -m pip install -r requirements-desktop.txt`), open **Classic Outlook for Windows**, and sign in to your Bennett account using Outlook itself. In Daymark's connected accounts choose **Connect Classic Outlook**. If multiple Bennett accounts are open, select the email address to import. Keep Outlook open for automatic refresh. Any Outlook access prompt must be handled in Outlook.
+
+This imports the selected profile's default calendar and local Outlook Tasks folder when available. It does not guarantee access to every Microsoft To Do cloud list or to shared calendar folders. Email headers are optional and read on demand. New Outlook for Windows does not support the Outlook Object Model. [Microsoft's Outlook feature comparison](https://support.microsoft.com/en-us/outlook/getstarted/feature-comparison-between-new-outlook-and-classic-outlook)
 
 [Microsoft authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) · [CalendarView permissions](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview?view=graph-rest-1.0) · [To Do permissions](https://learn.microsoft.com/en-us/graph/api/todotasklist-list-tasks?view=graph-rest-1.0) · [List messages](https://learn.microsoft.com/en-us/graph/api/mailfolder-list-messages?view=graph-rest-1.0)
 
 ## Bennett LMS and MyCamu
 
-In Daymark, go to **Bring in your schedule → My college timetable → Open Bennett LMS**. Sign in to Bennett in the new tab and choose your course events and date range under **Export calendar**. Copy the subscription link back to Daymark or download the ICS file and select **Bennett LMS** as the upload source. Daymark encrypts the saved link and starts the first import. Server operators can also use `DAYMARK_BENNETT_ICS`. The link must use `https://lms.bennett.edu.in/calendar/export_execute.php` with its query string. [Bennett LMS calendar export](https://lms.bennett.edu.in/calendar/export.php)
+### Bennett LMS automatic subscription
 
-[Calendar export guide](https://docs.moodle.org/en/Using_Calendar#Calendar_export)
-
-Open MyCamu from **Bring in your schedule → My college timetable** and sign in normally. Automatic MyCamu sign-in and session refresh are disabled until a supported integration is confirmed. To import classes, download an authorized ICS or CSV timetable and upload it in Daymark. For scheduled refresh from a local file, configure `DAYMARK_CAMU_FILE`; Daymark preserves previously imported data if a file refresh fails.
-
-For Bennett LMS browser sign-in, install the optional desktop requirements and Chromium in the Daymark virtual environment:
+For local desktop sign-in, install the optional desktop requirements and Chromium in the Daymark virtual environment:
 
 ```bash
 python -m pip install -r requirements-desktop.txt
 python -m playwright install chromium
 ```
 
-The standard `requirements.txt` does not include Playwright.
+In **Bring in your schedule → My college timetable**, choose **Sign in to Bennett LMS**. Complete the usual Bennett sign-in and any account prompts in the browser window. Daymark uses Bennett's calendar export form to generate an all-events subscription covering recent and upcoming events. Once the calendar is verified, Daymark encrypts the link, imports its records, and continues refreshing it while Daymark runs. No calendar link needs to be copied during this workflow.
 
-The previous experimental MyCamu session-refresh path used undocumented endpoints and has been disabled. Existing timetable records are retained, but they will not refresh from a saved MyCamu session. Use an authorized ICS or CSV upload, or set `DAYMARK_CAMU_FILE` for scheduled refresh from a local file. [MyCamu](https://www.mycamu.co.in/)
+Alternatively, choose **Open Bennett LMS** and generate your own subscription link through **Export calendar**. Paste the link into Daymark, or download an authorized ICS export and choose **Bennett LMS** as the upload source. Server operators can also use `DAYMARK_BENNETT_ICS`. The subscription link must use `https://lms.bennett.edu.in/calendar/export_execute.php` with its query string. Treat this link as private account access. [Bennett LMS calendar export](https://lms.bennett.edu.in/calendar/export.php)
 
-Automatic sync defaults to five minutes. `DAYMARK_SYNC_SECONDS=0` disables scheduled refresh and leaves **Sync now** available. Outlook, Google Calendar, and recurring ICS imports use a rolling window from 60 days back through the next 365 days. A new successful sync replaces each provider's previous snapshot. A failed sync preserves the last data and displays the error in Settings.
+If the subscription is rejected, sign in again to create a new one. A failed reconnect preserves the previous connection and records. A successful scheduled refresh reconciles the imported calendar, including cancelled or removed events.
+
+[Calendar export guide](https://docs.moodle.org/en/Using_Calendar#Calendar_export)
+
+### MyCamu timetable
+
+In **Bring in your schedule → My college timetable**, select **Connect school Outlook** to sign in to your Bennett Microsoft account and refresh its calendars automatically. If Bennett has published the complete class timetable to your account, those events will appear in Daymark. Shared calendar access may require the publisher configuration above and consent. To visit the portal directly, choose **Open MyCamu**. Direct automatic MyCamu sign-in and session refresh are disabled until a supported integration is confirmed. Authorized ICS or CSV timetable uploads remain available. For scheduled refresh from a local file, configure `DAYMARK_CAMU_FILE`; Daymark preserves previously imported data if a file refresh fails.
+
+Bennett's timetable availability through Outlook remains unverified. Compare the imported dates, class times, cancellations, and locations with the portal before relying on an Outlook calendar as a complete replacement. The earlier experimental MyCamu connection is disabled. Existing timetable records are retained. See the [MyCamu integration decision](adr/0001-mycamu-timetable-sync.md).
+
+### Scheduled refresh
+
+Automatic sync defaults to five minutes. `DAYMARK_SYNC_SECONDS=0` disables scheduled refresh and leaves **Sync now** available. Outlook, Google Calendar, and recurring ICS imports use a rolling window from 60 days back through the next 365 days. A new successful sync replaces each provider's previous snapshot. A failed sync preserves the last data and displays the error in Settings. When an account or subscription requires a new sign-in, Daymark pauses scheduled attempts until you reconnect.
+
+## File import review
+
+Choose the campus or general calendar source and the authorized ICS or CSV file in **Bring in your schedule** or **Settings → Import campus data**. Select the import mode:
+
+- **Merge with existing data** adds new records and updates matching identities. Other imported records remain.
+- **Replace imported source** removes previously imported records from the selected source that are absent from the new file. Use this only for a complete replacement file.
+
+Review the counts before selecting **Confirm import**. The review does not write data. If the workspace changes while the preview is open, review the file again before importing. Local records and other sources are unaffected.
 
 ## CSV format
 
@@ -84,6 +126,10 @@ attendance,Database Systems lecture,CSE245,,,2026-11-27,personal,present,att-112
 Other supported columns include `minutes`, `priority`, `notes`, `location`, `repeat` (`none`, `daily`, or `weekly`), `repeat_until`, `color`, `target`, `done`, and `busy`. Use numbers for estimates and attendance targets. CSV and ICS uploads are limited to 2 MB. Imported records are read-only and you can make local editable copies from their details.
 
 For a full backup, stop Daymark and securely copy the database and relevant private configuration. CSV is for interchange and does not preserve OAuth sessions, source settings, or the editable status of the originals.
+
+## Offline access and privacy
+
+Unprotected local workspaces can keep a read-only planner snapshot in the browser for offline viewing. Password-protected workspaces do not persist their planner snapshot for offline reopening. Opening the protected planner again requires an authenticated connection to the server. The service worker can still cache app files. Signing out clears any retained planner snapshot. Keep the local database, token key, personal timetable exports, and private subscription links outside commits and issue attachments.
 
 ## Private phone access
 

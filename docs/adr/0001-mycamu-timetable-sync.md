@@ -1,26 +1,29 @@
 # ADR 0001 · MyCamu timetable sync
 
-**Status** Superseded, 26 December 2026
-
-The experimental browser-session connection described below is disabled. Use normal MyCamu sign-in followed by an authorized ICS/CSV import, or configure `DAYMARK_CAMU_FILE`, until a supported integration is confirmed. See [Daymark setup](../setup.md#bennett-lms-and-mycamu).
+**Status** Updated, 29 December 2026. Direct MyCamu session refresh is disabled. This decision replaces the earlier experimental browser-session approach.
 
 ## Context
 
-Daymark is a single-user local planner. Students can open MyCamu from onboarding, sign in at the school portal, and import an authorized CSV or ICS timetable. An installation can follow a local timetable file through `DAYMARK_CAMU_FILE`. The file is the source for refreshes, so students or their institution supply an updated copy when the timetable changes. [Daymark setup](../setup.md#bennett-lms-and-mycamu)
+Daymark is a single-user local planner. Students can open MyCamu from onboarding, sign in at the school's own portal, and upload an authorized CSV or ICS timetable. An installation can follow a local timetable file through `DAYMARK_CAMU_FILE`. The source file must be updated by the student or institution before a scheduled file refresh can bring in changes.
 
-Camu documents integration capabilities for institutions, including REST APIs and OAuth 2.0. Its public product pages describe these capabilities at a platform level. Bennett’s availability of an approved, student-scoped timetable API or feed remains unverified. The web client’s implementation details leave questions about supported authentication, session expiry, tenant configuration, and timetable response changes. [Camu product technology](https://camudigitalcampus.com/product-technology/) · [Camu interfacing capabilities](https://camudigitalcampus.com/camu-interfacing-capabilities/)
+Camu documents institutional integration capabilities, including REST APIs and OAuth 2.0. Bennett's provision of an approved, student-scoped timetable API or feed remains unverified. The public client implementation is an insufficient basis for a stable authorization or data contract. See [MyCamu architecture map](../camu-architecture.md), [Camu product technology](https://camudigitalcampus.com/product-technology/), and [Camu interfacing capabilities](https://camudigitalcampus.com/camu-interfacing-capabilities/).
 
-The architecture notes identify a weekly timetable view and separate timetable reports in the web client. They describe per-day lesson slots with course codes, subjects, times, and room or faculty details. A report is worth checking as a source for file import. Its download format, access for Bennett students, and availability of stable lesson identifiers still need confirmation. The notes come from static client inspection, so treat the response shape as provisional until an authorized sample is available. [MyCamu timetable findings](../camu-architecture.md#3-timetable-endpoints-the-ones-that-matter-for-import)
+The experimental browser session and direct login flows are disabled because a supported third-party handoff was not established. Current provider tests are synthetic. The previously reported live restriction on automated portal sign-in has not been independently reproduced against a live student account in these tests.
 
 ## Decision
 
-Keep guided file import and optional local-file refresh as a fallback. Also provide an opt-in, user-initiated sign-in in a temporary local browser. Daymark reads only the signed-in student's timetable through the observed read-only MyCamu endpoints, encrypts the session with the local token key, and refreshes four consecutive weeks. The workflow does not collect the student's password or automate MFA. It remains local-only until the provider's supported integration contract is confirmed.
+Retain authorized file import with review and optional local-file refresh. Offer school Outlook sign-in as an additional supported path. If the student's Microsoft account has access to the timetable calendar, Daymark can refresh its events through Microsoft Graph. Availability and completeness of Bennett's timetable in Outlook require confirmation. Request shared calendar access when the institution makes that source available.
 
-The existing Bennett integration continues to use the user's Moodle-generated calendar subscription link, stored encrypted and refreshed on the normal sync schedule. Do not treat either school workflow as vendor-approved until its supported contract is confirmed.
+For a direct integration, obtain an institution-approved calendar subscription or documented student-scoped timetable API. The release maintainer supplies any approved application registration. The user signs in with the provider and consents to read-only access. Keep the actual authentication flow within the provider's supported mechanism.
 
-## Conditions for automatic refresh
+The existing Bennett LMS integration uses the user's Moodle-generated calendar subscription link, stored encrypted and refreshed on the normal sync schedule.
 
-- Confirm the approved export or API contract, the account and term boundaries, and the supported authorization flow. Obtain a redacted timetable or report sample that covers changes and cancellations before treating the observed MyCamu endpoint as a stable production contract.
-- Map the course code, subject, start and end, and room to Daymark events. Confirm how dates, the institution’s time zone, and stable lesson identifiers are represented before defining the mapping.
-- Match replacement to the data’s coverage. Daymark currently replaces records across a whole source, so use that operation for a validated full snapshot. A weekly response can update only its confirmed week, or a refresh can collect and validate all required weeks before replacing the full snapshot. Preserve the previous timetable when a refresh fails and show the last successful import in Settings. [Current snapshot replacement](../../backend/store.py)
-- Verify first import, repeat refresh, rescheduled and canceled classes, retention of other weeks after a refresh, term and time-zone boundaries, revoked access, persistence after restart, and recovery after a failed refresh with a consenting account. Keep file upload available for students whose institutions provide timetable files.
+## Conditions for automatic MyCamu refresh
+
+- Confirm the approved feed or API contract, student-bound authorization, term boundaries and supported renewal flow. Obtain an authorized timetable sample covering changes and cancellations.
+- Map the course code, subject, start, end, and room to Daymark events. Confirm timezone conventions and stable lesson identifiers.
+- Match replacement to confirmed coverage. A weekly response can update only its verified week. A complete snapshot can replace the source when validated. Retain previous data when a response fails or appears incomplete.
+- Verify initial import, repeat refresh, cancellation and rescheduling, retention of other weeks, term and timezone boundaries, revocation, restart and recovery with a consenting account.
+- Retain the authorized-file path for students without a supported automatic source.
+
+See the [setup guide](../setup.md#bennett-lms-and-mycamu).
