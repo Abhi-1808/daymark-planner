@@ -5,6 +5,7 @@ All notable changes to Daymark are recorded here. Dates are ISO-8601.
 ## [Unreleased]
 
 ### Added
+
 - **Bennett LMS browser sign-in** — sign in once on the calendar export page to
   import and refresh LMS events automatically (Windows/Edge or Chrome). A
   subscription link or ICS upload remains as a fallback.
@@ -29,6 +30,7 @@ All notable changes to Daymark are recorded here. Dates are ISO-8601.
   GitHub issue templates, testing guide (`docs/testing.md`) and this changelog.
 
 ### Security
+
 - **CSV formula injection** — every exported string field is now escaped
   (`=`, `+`, `-`, `@`, tab, CR, LF) and round-trips on re-import.
 - **Malformed provider responses no longer delete data** — snapshots are
@@ -41,6 +43,7 @@ All notable changes to Daymark are recorded here. Dates are ISO-8601.
   pip upgraded to 26.3.1.
 
 ### Changed
+
 - Google and Microsoft sync validate pagination and item shapes before
   replacing a source snapshot.
 - MyCamu automatic sign-in remains disabled; supported paths are the Bennett
@@ -49,6 +52,7 @@ All notable changes to Daymark are recorded here. Dates are ISO-8601.
   connection failure and sign-in expiry.
 
 ### Fixed
+
 - Bennett LMS export link generation handles Moodle's dropdown form
   (`<select name="events[exportevents]">`, `<select name="period[timeperiod]">`)
   instead of assuming radio inputs.
@@ -57,6 +61,7 @@ All notable changes to Daymark are recorded here. Dates are ISO-8601.
 - Flutter DevTools local settings (`mobile/devtools_options.yaml`) is ignored.
 
 ### Known limitations
+
 - MyCamu automatic timetable import requires a provider-approved integration.
 - No single-click Windows installer yet.
 - Android debug APK build requires the Android SDK NDK.
