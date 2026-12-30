@@ -23,11 +23,11 @@ browser control; closing a DevTools panel cannot remove that dependency.
 
 ## Three reproduced defects (fixed)
 
-| Severity | Reproduction | Correction |
-| --- | --- | --- |
-| High | OTP start returned 200, verify returned 500, zero timetable fetches and the sync state stayed running — the route passed `True` as a session payload. | The completion function owns installing the validated payload; the attempt guard covers completion failures. Tested with a real local store and mocked upstream responses. |
-| High | A failed timetable request during reconnect returned 422 but replaced the previously stored connection (the new session was installed before fetching). | Verify the candidate and first refresh before replacing the old connection; commit connection, records and status together. |
-| High | An incomplete four-week refresh returned HTTP 200 and success while deleting a previously saved class — a mocked weekly response with a null group was treated as an authoritative empty week. | Distinguish verified empty weeks from incomplete responses; validate coverage before pruning. |
+| Severity | Reproduction                                                                                                                                                                                   | Correction                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| High     | OTP start returned 200, verify returned 500, zero timetable fetches and the sync state stayed running — the route passed `True` as a session payload.                                          | The completion function owns installing the validated payload; the attempt guard covers completion failures. Tested with a real local store and mocked upstream responses. |
+| High     | A failed timetable request during reconnect returned 422 but replaced the previously stored connection (the new session was installed before fetching).                                        | Verify the candidate and first refresh before replacing the old connection; commit connection, records and status together.                                                |
+| High     | An incomplete four-week refresh returned HTTP 200 and success while deleting a previously saved class — a mocked weekly response with a null group was treated as an authoritative empty week. | Distinguish verified empty weeks from incomplete responses; validate coverage before pruning.                                                                              |
 
 ## Result
 

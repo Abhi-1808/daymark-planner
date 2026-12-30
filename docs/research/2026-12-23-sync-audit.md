@@ -11,12 +11,12 @@ operations and browser-import accounting.
 
 ## Findings
 
-| Priority | Observation | Fix and regression check |
-| --- | --- | --- |
-| High | Schema initialization only used `CREATE TABLE IF NOT EXISTS`; a database with an earlier six-column `sync_state` table raised `IndexError` on a new run. | Added an idempotent migration for both counters, preserving timestamps and error state; tested upgrading both earlier shapes and reopening each database twice. |
-| High | OAuth failure handling built no production error with `needs_sign_in=True`; a revoked grant received three consecutive automatic attempts. | Distinguish revoked/expired grants from transient outages provider bodies out of status. Tested the periodic loop with a short fixture interval, restart, manual reconnect and subsequent refresh. |
-| Medium | Concurrent sync operations could overwrite newer data. | Attempt ownership recorded on `sync_state` and required at completion. |
-| Medium | Browser-import accounting could report the wrong success state. | Attempt-scoped status writes and transaction-atomic publish. |
+| Priority | Observation                                                                                                                                              | Fix and regression check                                                                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| High     | Schema initialization only used `CREATE TABLE IF NOT EXISTS`; a database with an earlier six-column `sync_state` table raised `IndexError` on a new run. | Added an idempotent migration for both counters, preserving timestamps and error state; tested upgrading both earlier shapes and reopening each database twice.                                    |
+| High     | OAuth failure handling built no production error with `needs_sign_in=True`; a revoked grant received three consecutive automatic attempts.               | Distinguish revoked/expired grants from transient outages provider bodies out of status. Tested the periodic loop with a short fixture interval, restart, manual reconnect and subsequent refresh. |
+| Medium   | Concurrent sync operations could overwrite newer data.                                                                                                   | Attempt ownership recorded on `sync_state` and required at completion.                                                                                                                             |
+| Medium   | Browser-import accounting could report the wrong success state.                                                                                          | Attempt-scoped status writes and transaction-atomic publish.                                                                                                                                       |
 
 ## Result
 

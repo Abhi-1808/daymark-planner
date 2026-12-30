@@ -1,8 +1,11 @@
 # Daymark architecture
 
-Daymark is a single-user, local-first student planner. FastAPI serves both the
-API and the built React interface from one origin, and SQLite stores the
-workspace. Provider integrations are read-only imports.
+Daymark is a **self-hosted, single-user** student planner: one FastAPI server and
+one SQLite database on the user's own machine. FastAPI serves both the API and
+the built React interface from one origin. Provider integrations are read-only
+imports. (It is *not* a multi-device "local-first" system in the Kleppmann
+sense — there is no cross-device sync, merge or offline mutation queue; the
+browser offline snapshot is read-only.)
 
 ## Components
 
@@ -55,7 +58,7 @@ The MyCamu-specific integration map is in [camu-architecture.md](camu-architectu
 
 ## Security model
 
-- Local-first: the default server binds `127.0.0.1` and is loopback-only for
+- Self-hosted by default: the server binds `127.0.0.1` and is loopback-only for
   browser/school sign-in. Remote access requires HTTPS and `DAYMARK_PASSWORD`.
 - CSRF: origin check on mutating requests, `SameSite=Lax` session cookie.
 - Headers: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`,

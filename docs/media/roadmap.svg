@@ -23,7 +23,7 @@
     <text x="441" y="205" font-size="16" fill="#283b61">Windows installer design + tests</text>
     <text x="441" y="228" font-size="16" fill="#283b61">Android physical-device checks</text>
     <text x="441" y="251" font-size="16" fill="#283b61">Accessibility assessment</text>
-    <text x="441" y="274" font-size="16" fill="#283b61">Research review</text>
+    <text x="441" y="274" font-size="16" fill="#283b61">Backup/restore test coverage</text>
     <rect x="809" y="125" width="356" height="209" rx="15" fill="#fff6e1" stroke="#dfc18a" stroke-width="1.5"/>
     <text x="828" y="155" font-size="19" font-weight="700" fill="#77501c">FUTURE / CONDITIONAL</text>
     <text x="828" y="182" font-size="16" fill="#283b61">Approved MyCamu integration</text>

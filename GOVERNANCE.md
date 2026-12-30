@@ -17,6 +17,6 @@ Contributors do not receive direct write access by default. The maintainer makes
 
 Release readiness follows the [release tracker](docs/release-status.md), including live-provider verification, packaging and physical-device checks where advertised. Roadmap items are directions and verification gates; they do not constitute release dates or availability guarantees.
 
-Research claims should link to evidence, source or tests and identify their verification status. Proposed ideas require evaluation before being described as implemented or effective. See the [research and audit history](docs/research/README.md).
+Research claims should link to evidence, source or tests and identify their verification status. Proposed ideas require evaluation before being described as implemented or effective. See the [research hub](docs/research/README.md) and its [evidence and status vocabulary](docs/research/RESEARCH-METHODOLOGY.md#status-vocabulary).
 
 Licensing changes, public release decisions and changes to maintainer authority require the maintainer's explicit decision. See [contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md) and [security](SECURITY.md).

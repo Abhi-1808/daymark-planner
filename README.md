@@ -124,7 +124,15 @@ Daymark's responsive web interface is available on phones via a privately access
 
 ## Research and engineering foundations
 
-Daymark's research aims to connect academic planning needs with reproducible software decisions. Its current [research and audit history](docs/research/README.md) records investigation into calendar synchronization, supported access pathways, privacy boundaries and release readiness. The expanded research hub is awaiting independent review in [draft PR #8](https://github.com/Abhi-1808/daymark-planner/pull/8).
+The [Daymark research hub](docs/research/README.md) brings together foundational literature, product research, the Daymark 2.0 blueprint, the Milestone 2 engineering report and the 2026 engineering audits. It traces findings to engineering decisions, implementation and validation, with explicit evidence classes and implementation statuses.
+
+| Explore the research | Evidence and reproducibility |
+| --- | --- |
+| [Research methodology](docs/research/RESEARCH-METHODOLOGY.md) · [Literature reviews by domain](docs/research/README.md#literature-reviews-by-domain) | [Research-to-features matrix](docs/research/RESEARCH-TO-FEATURES.md) |
+| [Annotated bibliography](docs/research/BIBLIOGRAPHY.md) · [BibTeX references](docs/research/references.bib) | [Historical inventory](docs/research/historical-research/README.md) · [Source register](docs/research/historical-research/source-register.json) |
+| [Engineering research](docs/research/engineering/README.md) · [Product research](docs/research/README.md#product-research) | [Evaluation framework](docs/research/experiments/evaluation-framework.md) · [Quality control report](docs/research/QC-REPORT.md) |
+
+### Research in the implementation
 
 | Research question | Current engineering evidence |
 | --- | --- |
@@ -133,7 +141,9 @@ Daymark's research aims to connect academic planning needs with reproducible sof
 | How can sensitive academic information stay under user control? | [Local storage and authentication](docs/architecture.md#security-model), encrypted connection tokens and [protected-workspace cache behavior](frontend/src/api.js). |
 | How can findings become better product decisions? | [Release status and verification gates](docs/release-status.md) distinguish implemented work from live-account and device checks. |
 
-Research proposals require evaluation before Daymark can claim learning, grade or accessibility outcomes. The audits and tests describe specific evidence and limitations.
+The traceability matrix distinguishes verified behavior, incomplete verification and proposed work. CRDTs, an independent offline Android app and reward loops remain proposals or deferred work. Learning, grade and accessibility outcomes require appropriate evaluation.
+
+**Citing Daymark** — Use the repository's [citation metadata](CITATION.cff) for academic references and the [bibliography](docs/research/BIBLIOGRAPHY.md) to trace underlying sources.
 
 ## Try Daymark
 
@@ -230,6 +240,7 @@ The connector validates response completeness before publication. Current attemp
 - [Implementation](backend/store.py) — atomic snapshot and revision handling
 - [Provider tests](tests/test_release_safety.py) — representative failure and concurrency cases
 - [MyCamu integration decision](docs/adr/0001-mycamu-timetable-sync.md)
+- [Calendar design research](docs/calendar-sync-architecture.md) · [Backend architecture survey](docs/backend-architecture-research.md)
 
 </details>
 
@@ -252,9 +263,9 @@ Read the [privacy notice](PRIVACY.md), [security policy](SECURITY.md) and [data 
 
 | Implemented | Current verification and release decisions | Future / conditional |
 | --- | --- | --- |
-| Planning, assignments, exams and attendance; file import review; local workspace; sync safety and themes. | [Provider verification](https://github.com/Abhi-1808/daymark-planner/issues/1), [Android device check](https://github.com/Abhi-1808/daymark-planner/issues/2), [Windows packaging](https://github.com/Abhi-1808/daymark-planner/issues/4), accessibility assessment and research review. | [Supported MyCamu pathway](https://github.com/Abhi-1808/daymark-planner/issues/3), if approved, and distribution or evaluation work after verification. |
+| Planning, assignments, exams and attendance; file import review; local workspace; sync safety and themes. | [Provider verification](https://github.com/Abhi-1808/daymark-planner/issues/1), [Android device check](https://github.com/Abhi-1808/daymark-planner/issues/2), [Windows packaging](https://github.com/Abhi-1808/daymark-planner/issues/4), accessibility assessment and backup/restore test coverage. | [Supported MyCamu pathway](https://github.com/Abhi-1808/daymark-planner/issues/3), if approved, and distribution or evaluation work after verification. |
 
-The roadmap is a direction of work with no delivery dates. The [beta release tracker](docs/release-status.md) is the source of truth for readiness and open blockers.
+The roadmap is a direction of work with no delivery dates. The [beta release tracker](docs/release-status.md) is the source of truth for readiness and open blockers. The approved [recovery investigation roadmap](docs/roadmap.md) describes phased investigations and their exit criteria.
 
 ## Contribute and explore documentation
 
@@ -265,7 +276,7 @@ Daymark welcomes feedback from students, engineers and researchers. Use the [iss
 | [Setup and account connections](docs/setup.md) | [Contributing](CONTRIBUTING.md) |
 | [Testing](docs/testing.md) | [Code of conduct](CODE_OF_CONDUCT.md) |
 | [Architecture](docs/architecture.md) | [Governance](GOVERNANCE.md) |
-| [Research and audits](docs/research/README.md) | [Privacy](PRIVACY.md) · [Security](SECURITY.md) |
+| [Research hub](docs/research/README.md) · [Citation](CITATION.cff) | [Privacy](PRIVACY.md) · [Security](SECURITY.md) |
 | [Android development](mobile/README.md) | [Accessibility](ACCESSIBILITY.md) |
 | [Release status](docs/release-status.md) · [Changelog](CHANGELOG.md) | [Media provenance](docs/media/README.md) |
 

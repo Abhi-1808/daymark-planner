@@ -1,0 +1,1624 @@
+{
+  "generated_from": {
+    "annotation": "docs/research/BIBLIOGRAPHY.md",
+    "bibtex": "docs/research/references.bib",
+    "reconciliation": "docs/research/historical-research/bibliography-reconciliation.md",
+    "builder": "docs/research/historical-research/build-source-register.py"
+  },
+  "validation": {
+    "issue_count": 0,
+    "issues": []
+  },
+  "counts": {
+    "annotated_entries": 52,
+    "bibtex_entries": 22,
+    "historical_reference_rows": 45,
+    "duplicate_historical_rows": 5,
+    "non_duplicate_historical_rows": 40,
+    "distinct_mapped_annotated_ids": 41,
+    "annotated_ids_without_historical_mapping": 11
+  },
+  "evidence_class_counts": {
+    "government": 1,
+    "industry": 7,
+    "internal": 5,
+    "official-docs": 7,
+    "peer-reviewed": 9,
+    "product-docs": 16,
+    "standard": 6,
+    "textbook": 1
+  },
+  "verification_counts": {
+    "documented-not-retested": 13,
+    "industry-not-verified": 6,
+    "unverified": 20,
+    "verified": 13
+  },
+  "peer_reviewed_verified": [
+    "B1",
+    "D2",
+    "G1",
+    "G2",
+    "L1"
+  ],
+  "duplicate_rows": [
+    {
+      "document": "R01",
+      "entry_no": "2",
+      "bib_ids": [
+        "D1"
+      ]
+    },
+    {
+      "document": "R02",
+      "entry_no": "2",
+      "bib_ids": [
+        "C4"
+      ]
+    },
+    {
+      "document": "R02",
+      "entry_no": "3",
+      "bib_ids": [
+        "C5"
+      ]
+    },
+    {
+      "document": "R02",
+      "entry_no": "4",
+      "bib_ids": [
+        "G3"
+      ]
+    },
+    {
+      "document": "R02",
+      "entry_no": "9",
+      "bib_ids": [
+        "P14"
+      ]
+    }
+  ],
+  "sources_beyond_historical": [
+    {
+      "canonical_id": "C6",
+      "source": "OAuth 2.0 — RFC 6749 / RFC 7636 (PKCE) · https://datatracker.ietf.org/doc/html/rfc7636",
+      "evidence_class": "standard"
+    },
+    {
+      "canonical_id": "B1",
+      "source": "Ryan, R. M. & Deci, E. L. (2000). _Self-determination theory and the facilitation of intrinsic motivation, social development, and well-being._ American Psychologist, 55(1), 68–78. DOI: [10.1037/0003-066X.55.1.68](https://doi.org/10.1037/0003-066X.55.1.68)",
+      "evidence_class": "peer-reviewed"
+    },
+    {
+      "canonical_id": "G1",
+      "source": "Lally, P., van Jaarsveld, C. H. M., Potts, H. W. W., Wardle, J. (2010). _How are habits formed: Modelling habit formation in the real world._ European Journal of Social Psychology, 40(6), 998–1009. DOI: [10.1002/ejsp.674](https://doi.org/10.1002/ejsp.674)",
+      "evidence_class": "peer-reviewed"
+    },
+    {
+      "canonical_id": "G2",
+      "source": "Sailer, M., Hense, J. U., Mayr, S. K., Mandl, H. (2017). _How gamification motivates._ Computers in Human Behavior, 69, 371–380. DOI: [10.1016/j.chb.2016.12.033](https://doi.org/10.1016/j.chb.2016.12.033)",
+      "evidence_class": "peer-reviewed"
+    },
+    {
+      "canonical_id": "S1",
+      "source": "RFC 9700 (BCP 240) — *Best Current Practice for OAuth 2.0 Security* (Lodderstedt, Bradley, Labunets, Fett, Jan 2025) · https://www.rfc-editor.org/info/rfc9700",
+      "evidence_class": "standard"
+    },
+    {
+      "canonical_id": "S2",
+      "source": "Microsoft Entra — authorization code flow, redirect URI, consent types",
+      "evidence_class": "official-docs"
+    },
+    {
+      "canonical_id": "S3",
+      "source": "Google OAuth 2.0 — native app / web server / scopes / verification",
+      "evidence_class": "official-docs"
+    },
+    {
+      "canonical_id": "I1",
+      "source": "Daymark Milestone 2 Report (57 pp., 13 refs), Nov 2026",
+      "evidence_class": "internal"
+    },
+    {
+      "canonical_id": "I2",
+      "source": "Daymark 2.0 Five-Module Development Plan, Nov 2026",
+      "evidence_class": "internal"
+    },
+    {
+      "canonical_id": "I3",
+      "source": "Planner research reading guide / backend architecture brief, Nov 2026",
+      "evidence_class": "internal"
+    },
+    {
+      "canonical_id": "I5",
+      "source": "Engineering audits, Dec 2026 (saved in `docs/research/`)",
+      "evidence_class": "internal"
+    }
+  ],
+  "canonical_sources": [
+    {
+      "canonical_id": "A1",
+      "source": "Sedgewick, R. & Wayne, K. _Algorithms, 4th ed._ — Geometric Intersections (sweep-line)",
+      "relevance": "O(n log n) interval overlap/column assignment; proposed for calendar layout",
+      "evidence_class_raw": "Textbook",
+      "evidence_class": "textbook",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "7",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "A1"
+      ],
+      "bibtex_keys": [
+        "sedgewick2011algorithms"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "A2",
+      "source": "_Every Calendar App You Use Is Built on This One Algorithm_ — Medium",
+      "relevance": "Secondary explanation of sweep-line calendar layout",
+      "evidence_class_raw": "Industry article",
+      "evidence_class": "industry",
+      "verification": "industry-not-verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "8",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "A2"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "C1",
+      "source": "RFC 5545 — Internet Calendaring and Scheduling Core Object Specification (iCalendar) · https://datatracker.ietf.org/doc/html/rfc5545",
+      "relevance": "VEVENT/VTODO, RRULE, EXDATE, VTIMEZONE — Daymark ICS import",
+      "evidence_class_raw": "Standard",
+      "evidence_class": "standard",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "4",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "C1"
+      ],
+      "bibtex_keys": [
+        "rfc5545"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "C2",
+      "source": "RFC 4791 — Calendaring Extensions to WebDAV (CalDAV) · https://datatracker.ietf.org/doc/html/rfc4791",
+      "relevance": "CTag/ETag sync, VFREEBUSY; not implemented (ICS only)",
+      "evidence_class_raw": "Standard",
+      "evidence_class": "standard",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "5",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "C2"
+      ],
+      "bibtex_keys": [
+        "rfc4791"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "C3",
+      "source": "RFC 10051 — Task Extensions to iCalendar (Apthorp & Douglass, Oct 2026; updates RFC 5545) · https://www.rfc-editor.org/rfc/rfc10051.html",
+      "relevance": "VTODO extensions, ESTIMATED-DURATION; **verified**; relevant to task time-planning",
+      "evidence_class_raw": "Standard",
+      "evidence_class": "standard",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "6",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "C3"
+      ],
+      "bibtex_keys": [
+        "rfc10051"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "C4",
+      "source": "Truto. _Unified API for Google Calendar, Outlook, and Apple: The 2026 Architecture Guide_",
+      "relevance": "Provider schema/auth/change-detection comparison",
+      "evidence_class_raw": "Industry article",
+      "evidence_class": "industry",
+      "verification": "industry-not-verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "9",
+          "duplicate": false
+        },
+        {
+          "document": "R02",
+          "entry_no": "2",
+          "duplicate": true
+        }
+      ],
+      "annotated_ids": [
+        "C4"
+      ],
+      "bibtex_keys": [
+        "truto2026unified"
+      ],
+      "duplicate_historical_rows": [
+        "R02#2"
+      ]
+    },
+    {
+      "canonical_id": "C5",
+      "source": "Nango. _How to Build a Real-Time Google Calendar API Integration_",
+      "relevance": "Push channels, syncToken delta, 410 resync, polling safety net",
+      "evidence_class_raw": "Industry article",
+      "evidence_class": "industry",
+      "verification": "industry-not-verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "10",
+          "duplicate": false
+        },
+        {
+          "document": "R02",
+          "entry_no": "3",
+          "duplicate": true
+        }
+      ],
+      "annotated_ids": [
+        "C5"
+      ],
+      "bibtex_keys": [
+        "nango2026google"
+      ],
+      "duplicate_historical_rows": [
+        "R02#3"
+      ]
+    },
+    {
+      "canonical_id": "C6",
+      "source": "OAuth 2.0 — RFC 6749 / RFC 7636 (PKCE) · https://datatracker.ietf.org/doc/html/rfc7636",
+      "relevance": "Authorization code + PKCE; Daymark OAuth flows",
+      "evidence_class_raw": "Standard",
+      "evidence_class": "standard",
+      "verification": "verified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "C6"
+      ],
+      "bibtex_keys": [
+        "rfc6749",
+        "rfc7636"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "D1",
+      "source": "Kleppmann, M. et al. (2019). _Local-First Software: You Own Your Data, in spite of the Cloud._ Ink & Switch. · https://www.inkandswitch.com/local-first/",
+      "relevance": "On-device primary state; Daymark's SQLite local-first design",
+      "evidence_class_raw": "Industry research",
+      "evidence_class": "industry",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "1",
+          "duplicate": false
+        },
+        {
+          "document": "R01",
+          "entry_no": "2",
+          "duplicate": true
+        }
+      ],
+      "annotated_ids": [
+        "D1"
+      ],
+      "bibtex_keys": [
+        "kleppmann2019local"
+      ],
+      "duplicate_historical_rows": [
+        "R01#2"
+      ]
+    },
+    {
+      "canonical_id": "D2",
+      "source": "Shapiro, M., Preguiça, N., Baquero, C., Zawirski, M. (2011). _Conflict-free Replicated Data Types._ SSS 2011. DOI: [10.1007/978-3-642-24550-3_29](https://doi.org/10.1007/978-3-642-24550-3_29)",
+      "relevance": "Concurrent merge without a lock server; proposed, not implemented",
+      "evidence_class_raw": "Peer-reviewed (verified)",
+      "evidence_class": "peer-reviewed",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "3",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "D2"
+      ],
+      "bibtex_keys": [
+        "shapiro2011crdt"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "D3",
+      "source": "Replicache — client-side realtime sync · https://replicache.dev",
+      "relevance": "Local-first sync engine reference",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "12",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "D3"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "D4",
+      "source": "PowerSync — Local-First Software docs · https://www.powersync.com",
+      "relevance": "SQLite-backed sync reference",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "13",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "D4"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "D5",
+      "source": "ElectricSQL — Local-First Sync Alternatives · https://electric-sql.com",
+      "relevance": "Local-first sync reference",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "14",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "D5"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "L1",
+      "source": "Dunlosky, J., Rawson, K. A., Marsh, E. J., Nathan, M. J., Willingham, D. T. (2013). _Improving Students' Learning With Effective Learning Techniques._ Psychological Science in the Public Interest, 14(1), 4–58. DOI: [10.1177/1529100612453266](https://doi.org/10.1177/1529100612453266)",
+      "relevance": "Distributed practice as high-utility technique; Daymark's optional multi-day spreading",
+      "evidence_class_raw": "Peer-reviewed (verified)",
+      "evidence_class": "peer-reviewed",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "2",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "L1"
+      ],
+      "bibtex_keys": [
+        "dunlosky2013improving"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "B1",
+      "source": "Ryan, R. M. & Deci, E. L. (2000). _Self-determination theory and the facilitation of intrinsic motivation, social development, and well-being._ American Psychologist, 55(1), 68–78. DOI: [10.1037/0003-066X.55.1.68](https://doi.org/10.1037/0003-066X.55.1.68)",
+      "relevance": "Autonomy/competence/relatedness; basis for motivation design",
+      "evidence_class_raw": "Peer-reviewed (verified)",
+      "evidence_class": "peer-reviewed",
+      "verification": "verified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "B1"
+      ],
+      "bibtex_keys": [
+        "ryan2000sdt"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "B2",
+      "source": "_Behavior Change Apps & Self-Determination Theory_ — Taylor & Francis",
+      "relevance": "SDT applied to behavior-change apps",
+      "evidence_class_raw": "Peer-reviewed (not fully verified)",
+      "evidence_class": "peer-reviewed",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "11",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "B2"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "B3",
+      "source": "_The Sustainability Paradox in Digital Behavior Change Interventions_ — JMIR (2026)",
+      "relevance": "Long-term engagement/sustainability concerns",
+      "evidence_class_raw": "Peer-reviewed (not fully verified)",
+      "evidence_class": "peer-reviewed",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "12",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "B3"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "B4",
+      "source": "_Time Perception in Adult ADHD: Findings from a Decade — A Review_ — PMC",
+      "relevance": "Proportional visual timelines, countdowns for time blindness",
+      "evidence_class_raw": "Peer-reviewed review",
+      "evidence_class": "peer-reviewed",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "14",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "B4"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "B5",
+      "source": "_Strategies for Coping with Time-Related and Productivity Challenges_ — PMC",
+      "relevance": "Externalized time cues",
+      "evidence_class_raw": "Peer-reviewed",
+      "evidence_class": "peer-reviewed",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "15",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "B5"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "G1",
+      "source": "Lally, P., van Jaarsveld, C. H. M., Potts, H. W. W., Wardle, J. (2010). _How are habits formed: Modelling habit formation in the real world._ European Journal of Social Psychology, 40(6), 998–1009. DOI: [10.1002/ejsp.674](https://doi.org/10.1002/ejsp.674)",
+      "relevance": "Median ~66 days (18–254); missing one day did not derail formation",
+      "evidence_class_raw": "Peer-reviewed (verified)",
+      "evidence_class": "peer-reviewed",
+      "verification": "verified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "G1"
+      ],
+      "bibtex_keys": [
+        "lally2010habits"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "G2",
+      "source": "Sailer, M., Hense, J. U., Mayr, S. K., Mandl, H. (2017). _How gamification motivates._ Computers in Human Behavior, 69, 371–380. DOI: [10.1016/j.chb.2016.12.033](https://doi.org/10.1016/j.chb.2016.12.033)",
+      "relevance": "Specific game elements and need satisfaction",
+      "evidence_class_raw": "Peer-reviewed (verified)",
+      "evidence_class": "peer-reviewed",
+      "verification": "verified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "G2"
+      ],
+      "bibtex_keys": [
+        "sailer2017gamification"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "G3",
+      "source": "_Gamified Habit Formation: 5 Mechanics, 3 Traps_ — Goals and Progress",
+      "relevance": "Over-justification, complexity creep, plateau traps",
+      "evidence_class_raw": "Industry article",
+      "evidence_class": "industry",
+      "verification": "industry-not-verified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "13",
+          "duplicate": false
+        },
+        {
+          "document": "R02",
+          "entry_no": "4",
+          "duplicate": true
+        }
+      ],
+      "annotated_ids": [
+        "G3"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": [
+        "R02#4"
+      ]
+    },
+    {
+      "canonical_id": "G4",
+      "source": "Habitica — open-source habit tracker · https://github.com/HabitRPG/habitica",
+      "relevance": "Timezone-aware midnight cron for streaks",
+      "evidence_class_raw": "Open-source",
+      "evidence_class": "product-docs",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "17",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "G4"
+      ],
+      "bibtex_keys": [
+        "habitica2026blacksmiths"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "H1",
+      "source": "WCAG 2.2 (W3C) — §2.1.1 Keyboard, §2.4.7 Focus Visible, §2.5.8 Target Size (Minimum) · https://www.w3.org/TR/WCAG22/",
+      "relevance": "Keyboard operation, focus visible, target size",
+      "evidence_class_raw": "Standard",
+      "evidence_class": "standard",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "12",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "H1"
+      ],
+      "bibtex_keys": [
+        "wcag22"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "H2",
+      "source": "_Gamified To-Do List Apps for ADHD, Compared (2026)_ — AFFiNE",
+      "relevance": "Planner category comparison",
+      "evidence_class_raw": "Industry article",
+      "evidence_class": "industry",
+      "verification": "industry-not-verified",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "1",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "H2"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "H3",
+      "source": "GOV.UK Service Manual — _User research in beta_ / _Measuring success_",
+      "relevance": "Public-sector UX research method",
+      "evidence_class_raw": "Official guidance",
+      "evidence_class": "official-docs",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "10",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "H3"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "S1",
+      "source": "RFC 9700 (BCP 240) — *Best Current Practice for OAuth 2.0 Security* (Lodderstedt, Bradley, Labunets, Fett, Jan 2025) · https://www.rfc-editor.org/info/rfc9700",
+      "relevance": "OAuth hardening; Daymark PKCE flows",
+      "evidence_class_raw": "Standard",
+      "evidence_class": "standard",
+      "verification": "unverified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "S1"
+      ],
+      "bibtex_keys": [
+        "rfc9700"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "S2",
+      "source": "Microsoft Entra — authorization code flow, redirect URI, consent types",
+      "relevance": "Microsoft public-client + confidential OAuth",
+      "evidence_class_raw": "Official docs",
+      "evidence_class": "official-docs",
+      "verification": "unverified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "S2"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "S3",
+      "source": "Google OAuth 2.0 — native app / web server / scopes / verification",
+      "relevance": "Google Desktop OAuth, account-swap subject check",
+      "evidence_class_raw": "Official docs",
+      "evidence_class": "official-docs",
+      "verification": "unverified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "S3"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "E1",
+      "source": "SQLite Backup API · https://sqlite.org/backup.html",
+      "relevance": "*Not used by Daymark.* Daymark's backup is a **logical workspace backup** (JSON of records/preferences/dismissals via `store.backup()`), not SQLite's Online Backup API. Kept as the contrast reference",
+      "evidence_class_raw": "Official docs",
+      "evidence_class": "official-docs",
+      "verification": "verified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "13",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "E1"
+      ],
+      "bibtex_keys": [
+        "sqlitebackup"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "E2",
+      "source": "GOV.UK — _Measuring the success of your service_",
+      "relevance": "Pilot success measures",
+      "evidence_class_raw": "Official guidance",
+      "evidence_class": "official-docs",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "11",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "E2"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "E3",
+      "source": "IEEE Professional Communication Society — _Write Effective Reports_",
+      "relevance": "Report/method structure",
+      "evidence_class_raw": "Official guidance",
+      "evidence_class": "official-docs",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "9",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "E3"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P1",
+      "source": "Google Calendar & Tasks",
+      "relevance": "Tasks with start time, duration, deadlines",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "3",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P1"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P2",
+      "source": "MyStudyLife",
+      "relevance": "Student timetable sync, homework, revision planning",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "4",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P2"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P3",
+      "source": "Notion Calendar",
+      "relevance": "Calendar view of Notion databases",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "5",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P3"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P4",
+      "source": "Motion",
+      "relevance": "Auto-scheduling by deadline, priority, duration",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "6",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P4"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P5",
+      "source": "Sunsama",
+      "relevance": "Mindful timeboxing",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "6",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P5"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P6",
+      "source": "Akiflow",
+      "relevance": "Task aggregation / time-blocking",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "7",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P6"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P7",
+      "source": "Tiimo",
+      "relevance": "Visual planner for neurotypes",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "8",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P7"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P8",
+      "source": "Habitica",
+      "relevance": "Gamification / RPG habit tracker",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "17",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P8"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P9",
+      "source": "Finch",
+      "relevance": "Self-care pet / positive reinforcement",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "10",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P9"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P10",
+      "source": "Goblin Tools",
+      "relevance": "AI task breakdown",
+      "evidence_class_raw": "Product docs",
+      "evidence_class": "product-docs",
+      "verification": "documented-not-retested",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "11",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P10"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P11",
+      "source": "Cal.com",
+      "relevance": "Scheduling infrastructure",
+      "evidence_class_raw": "Open-source",
+      "evidence_class": "product-docs",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "16",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P11"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P12",
+      "source": "Ministry of Education, *All India Survey on Higher Education 2022–23* (provisional) — Press Information Bureau",
+      "relevance": "Higher-education enrolment context",
+      "evidence_class_raw": "Government",
+      "evidence_class": "government",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "1",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P12"
+      ],
+      "bibtex_keys": [
+        "moe2024aishe"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P13",
+      "source": "*Best Daily Planner Apps for 2026* — Tool Finder",
+      "relevance": "Planner comparison",
+      "evidence_class_raw": "Industry article",
+      "evidence_class": "industry",
+      "verification": "industry-not-verified",
+      "historical_locations": [
+        {
+          "document": "R02",
+          "entry_no": "5",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P13"
+      ],
+      "bibtex_keys": [
+        "toolfinder2026planner"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "P14",
+      "source": "Habitica Wiki — *Guidance for Blacksmiths* (architecture)",
+      "relevance": "Timezone-aware midnight cron for streaks",
+      "evidence_class_raw": "Open-source docs",
+      "evidence_class": "product-docs",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R01",
+          "entry_no": "18",
+          "duplicate": false
+        },
+        {
+          "document": "R02",
+          "entry_no": "9",
+          "duplicate": true
+        }
+      ],
+      "annotated_ids": [
+        "P14"
+      ],
+      "bibtex_keys": [
+        "habitica2026blacksmiths"
+      ],
+      "duplicate_historical_rows": [
+        "R02#9"
+      ]
+    },
+    {
+      "canonical_id": "P15",
+      "source": "Bennett University 2026CSAE100 project instructions",
+      "relevance": "Report structure and EL activity context",
+      "evidence_class_raw": "Official (course)",
+      "evidence_class": "official-docs",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "8",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "P15"
+      ],
+      "bibtex_keys": [
+        "bennett2026csae100"
+      ],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "I1",
+      "source": "Daymark Milestone 2 Report (57 pp., 13 refs), Nov 2026",
+      "relevance": "",
+      "evidence_class_raw": "Internal",
+      "evidence_class": "internal",
+      "verification": "unverified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "I1"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "I2",
+      "source": "Daymark 2.0 Five-Module Development Plan, Nov 2026",
+      "relevance": "",
+      "evidence_class_raw": "Internal proposal",
+      "evidence_class": "internal",
+      "verification": "unverified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "I2"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "I3",
+      "source": "Planner research reading guide / backend architecture brief, Nov 2026",
+      "relevance": "",
+      "evidence_class_raw": "Internal reading briefs",
+      "evidence_class": "internal",
+      "verification": "unverified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "I3"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "I4",
+      "source": "Evidence `evidence-results.json` T1–T6 (plan API tests), `Evidence/` screenshots",
+      "relevance": "",
+      "evidence_class_raw": "Internal experiment",
+      "evidence_class": "internal",
+      "verification": "unverified",
+      "historical_locations": [
+        {
+          "document": "R04",
+          "entry_no": "7",
+          "duplicate": false
+        }
+      ],
+      "annotated_ids": [
+        "I4"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    },
+    {
+      "canonical_id": "I5",
+      "source": "Engineering audits, Dec 2026 (saved in `docs/research/`)",
+      "relevance": "",
+      "evidence_class_raw": "Internal",
+      "evidence_class": "internal",
+      "verification": "unverified",
+      "historical_locations": [],
+      "annotated_ids": [
+        "I5"
+      ],
+      "bibtex_keys": [],
+      "duplicate_historical_rows": []
+    }
+  ],
+  "bibtex_keys": [
+    "daymark-readme",
+    "sedgewick2011algorithms",
+    "rfc5545",
+    "rfc4791",
+    "rfc10051",
+    "rfc9700",
+    "rfc6749",
+    "rfc7636",
+    "kleppmann2019local",
+    "shapiro2011crdt",
+    "dunlosky2013improving",
+    "ryan2000sdt",
+    "lally2010habits",
+    "sailer2017gamification",
+    "wcag22",
+    "sqlitebackup",
+    "truto2026unified",
+    "nango2026google",
+    "moe2024aishe",
+    "toolfinder2026planner",
+    "habitica2026blacksmiths",
+    "bennett2026csae100"
+  ],
+  "historical_rows": [
+    {
+      "document": "R01",
+      "entry_no": "1",
+      "original_entry": "Local-First Software: You Own Your Data (Kleppmann et al., 2019)",
+      "bib_ids": [
+        "D1"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R01",
+      "entry_no": "2",
+      "original_entry": "Local-First Software PDF — Martin Kleppmann",
+      "bib_ids": [
+        "D1"
+      ],
+      "status": "**Duplicate** of #1 (same work)"
+    },
+    {
+      "document": "R01",
+      "entry_no": "3",
+      "original_entry": "Conflict-free Replicated Data Types (Shapiro et al., 2011)",
+      "bib_ids": [
+        "D2"
+      ],
+      "status": "Kept (DOI verified)"
+    },
+    {
+      "document": "R01",
+      "entry_no": "4",
+      "original_entry": "RFC 5545 (iCalendar)",
+      "bib_ids": [
+        "C1"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R01",
+      "entry_no": "5",
+      "original_entry": "RFC 4791 (CalDAV)",
+      "bib_ids": [
+        "C2"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R01",
+      "entry_no": "6",
+      "original_entry": "RFC 10051 (Task Extensions to iCalendar)",
+      "bib_ids": [
+        "C3"
+      ],
+      "status": "Kept (verified: real, Oct 2026)"
+    },
+    {
+      "document": "R01",
+      "entry_no": "7",
+      "original_entry": "Geometric Intersections / Sweep-Line (Sedgewick & Wayne)",
+      "bib_ids": [
+        "A1"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R01",
+      "entry_no": "8",
+      "original_entry": "Every Calendar App Is Built on This One Algorithm (Medium)",
+      "bib_ids": [
+        "A2"
+      ],
+      "status": "Kept (industry)"
+    },
+    {
+      "document": "R01",
+      "entry_no": "9",
+      "original_entry": "Unified API for Google/Outlook/Apple (Truto)",
+      "bib_ids": [
+        "C4"
+      ],
+      "status": "Kept (industry)"
+    },
+    {
+      "document": "R01",
+      "entry_no": "10",
+      "original_entry": "Real-Time Google Calendar Integration (Nango)",
+      "bib_ids": [
+        "C5"
+      ],
+      "status": "Kept (industry)"
+    },
+    {
+      "document": "R01",
+      "entry_no": "11",
+      "original_entry": "Behavior Change Apps & SDT (Taylor & Francis)",
+      "bib_ids": [
+        "B2"
+      ],
+      "status": "Kept, **unverified**"
+    },
+    {
+      "document": "R01",
+      "entry_no": "12",
+      "original_entry": "Sustainability Paradox in Digital Behavior Change (JMIR 2026)",
+      "bib_ids": [
+        "B3"
+      ],
+      "status": "Kept, **unverified**"
+    },
+    {
+      "document": "R01",
+      "entry_no": "13",
+      "original_entry": "Gamified Habit Formation: 5 Mechanics, 3 Traps",
+      "bib_ids": [
+        "G3"
+      ],
+      "status": "Kept (industry)"
+    },
+    {
+      "document": "R01",
+      "entry_no": "14",
+      "original_entry": "Time Perception in Adult ADHD (PMC)",
+      "bib_ids": [
+        "B4"
+      ],
+      "status": "Kept, **unverified**"
+    },
+    {
+      "document": "R01",
+      "entry_no": "15",
+      "original_entry": "Strategies for Coping with Time-Related Challenges (PMC)",
+      "bib_ids": [
+        "B5"
+      ],
+      "status": "Kept, **unverified**"
+    },
+    {
+      "document": "R01",
+      "entry_no": "16",
+      "original_entry": "Cal.com open-source scheduling",
+      "bib_ids": [
+        "P11"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R01",
+      "entry_no": "17",
+      "original_entry": "Habitica open-source RPG habit tracker",
+      "bib_ids": [
+        "G4",
+        "P8"
+      ],
+      "status": "Kept (**duplicate** across categories — one product, two roles)"
+    },
+    {
+      "document": "R01",
+      "entry_no": "18",
+      "original_entry": "Guidance for Blacksmiths (Habitica architecture)",
+      "bib_ids": [
+        "P14"
+      ],
+      "status": "Kept (**was missing** — added in QC)"
+    },
+    {
+      "document": "R02",
+      "entry_no": "1",
+      "original_entry": "8 Gamified To-Do List Apps for ADHD (AFFiNE)",
+      "bib_ids": [
+        "H2"
+      ],
+      "status": "Kept (industry)"
+    },
+    {
+      "document": "R02",
+      "entry_no": "2",
+      "original_entry": "Unified API (Truto)",
+      "bib_ids": [
+        "C4"
+      ],
+      "status": "**Duplicate** of R01 #9"
+    },
+    {
+      "document": "R02",
+      "entry_no": "3",
+      "original_entry": "Real-Time Google Calendar (Nango)",
+      "bib_ids": [
+        "C5"
+      ],
+      "status": "**Duplicate** of R01 #10"
+    },
+    {
+      "document": "R02",
+      "entry_no": "4",
+      "original_entry": "Gamified Habit Formation",
+      "bib_ids": [
+        "G3"
+      ],
+      "status": "**Duplicate** of R01 #13"
+    },
+    {
+      "document": "R02",
+      "entry_no": "5",
+      "original_entry": "Best Daily Planner Apps for 2026 (Tool Finder)",
+      "bib_ids": [
+        "P13"
+      ],
+      "status": "Kept (**was missing** — added in QC)"
+    },
+    {
+      "document": "R02",
+      "entry_no": "6",
+      "original_entry": "Sunsama",
+      "bib_ids": [
+        "P5"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R02",
+      "entry_no": "7",
+      "original_entry": "Akiflow",
+      "bib_ids": [
+        "P6"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R02",
+      "entry_no": "8",
+      "original_entry": "Tiimo",
+      "bib_ids": [
+        "P7"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R02",
+      "entry_no": "9",
+      "original_entry": "Guidance for Blacksmiths",
+      "bib_ids": [
+        "P14"
+      ],
+      "status": "**Duplicate** of R01 #18"
+    },
+    {
+      "document": "R02",
+      "entry_no": "10",
+      "original_entry": "Finch",
+      "bib_ids": [
+        "P9"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R02",
+      "entry_no": "11",
+      "original_entry": "Goblin Tools",
+      "bib_ids": [
+        "P10"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R02",
+      "entry_no": "12",
+      "original_entry": "Replicache",
+      "bib_ids": [
+        "D3"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R02",
+      "entry_no": "13",
+      "original_entry": "Local-First Software (PowerSync docs)",
+      "bib_ids": [
+        "D4"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R02",
+      "entry_no": "14",
+      "original_entry": "Local-First Sync Alternatives (ElectricSQL)",
+      "bib_ids": [
+        "D5"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "1",
+      "original_entry": "Ministry of Education AISHE 2022–23 (PIB)",
+      "bib_ids": [
+        "P12"
+      ],
+      "status": "Kept; **title corrected in QC** (an earlier draft mis-titled it)"
+    },
+    {
+      "document": "R04",
+      "entry_no": "2",
+      "original_entry": "Dunlosky et al. (2013)",
+      "bib_ids": [
+        "L1"
+      ],
+      "status": "Kept (DOI verified)"
+    },
+    {
+      "document": "R04",
+      "entry_no": "3",
+      "original_entry": "Google Calendar Help — tasks",
+      "bib_ids": [
+        "P1"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "4",
+      "original_entry": "MyStudyLife tour",
+      "bib_ids": [
+        "P2"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "5",
+      "original_entry": "Notion Calendar",
+      "bib_ids": [
+        "P3"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "6",
+      "original_entry": "Motion auto-scheduling",
+      "bib_ids": [
+        "P4"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "7",
+      "original_entry": "Daymark source/screenshots/evidence",
+      "bib_ids": [
+        "I4"
+      ],
+      "status": "Kept (internal)"
+    },
+    {
+      "document": "R04",
+      "entry_no": "8",
+      "original_entry": "Bennett University 2026CSAE100 instructions",
+      "bib_ids": [
+        "P15"
+      ],
+      "status": "Kept (**was missing** — added in QC)"
+    },
+    {
+      "document": "R04",
+      "entry_no": "9",
+      "original_entry": "IEEE Write Effective Reports",
+      "bib_ids": [
+        "E3"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "10",
+      "original_entry": "GOV.UK User research in beta",
+      "bib_ids": [
+        "H3"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "11",
+      "original_entry": "GOV.UK Measuring success",
+      "bib_ids": [
+        "E2"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "12",
+      "original_entry": "W3C WCAG 2.2",
+      "bib_ids": [
+        "H1"
+      ],
+      "status": "Kept"
+    },
+    {
+      "document": "R04",
+      "entry_no": "13",
+      "original_entry": "SQLite Backup API",
+      "bib_ids": [
+        "E1"
+      ],
+      "status": "Kept"
+    }
+  ]
+}

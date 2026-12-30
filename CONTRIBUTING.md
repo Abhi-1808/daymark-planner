@@ -21,7 +21,7 @@ npm --prefix frontend run build
 python tests/browser_smoke.py
 ```
 
-Document exact commands, results and known limitations. For docs, inspect the rendered Markdown in both themes, check links and describe the source of any screenshot or technical claim. For research, distinguish existing implementation, empirical observations and proposals. Link claims to the [architecture](docs/architecture.md) or [audit history](docs/research/README.md).
+Document exact commands, results and known limitations. For docs, inspect the rendered Markdown in both themes, check links and describe the source of any screenshot or technical claim. For research, distinguish existing implementation, empirical observations and proposals. Follow the [research methodology](docs/research/RESEARCH-METHODOLOGY.md) and link claims to the [architecture](docs/architecture.md), [research-to-features matrix](docs/research/RESEARCH-TO-FEATURES.md) or [research hub](docs/research/README.md).
 
 ## Submit a pull request
 

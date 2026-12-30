@@ -1,35 +1,70 @@
-# Research and audit history
+# Daymark research hub
 
-This folder records the investigation, audits and reviews that shaped Daymark's
-current design. The detailed working notes and diagnostic scripts live outside
-the repository (in the developer's review folders); this folder holds the
-consolidated, current-state summaries so a reader of the repository can follow
-what was found, what was fixed, and what remains open.
+Daymark has substantial research behind it — foundational literature, product
+and competitive analysis, a Daymark 2.0 blueprint, a Milestone 2 engineering
+report, and a series of 2026 engineering audits. This hub connects those bodies
+of work and traces research → engineering decisions → code → validation.
 
-Each review target ran against a separate copy or temporary database with
-synthetic accounts and provider responses. No live campus, Google or Microsoft
-account was used unless explicitly noted as a live check, and no credentials or
-session files were committed.
+Start with the [research methodology](RESEARCH-METHODOLOGY.md) if you want to
+understand evidence classes and status rules first.
+
+## Navigate
+
+### Foundations
+
+- [Research methodology](RESEARCH-METHODOLOGY.md) — domains, evidence classes, status vocabulary, reproducibility rules
+- [Annotated bibliography](BIBLIOGRAPHY.md) · [references.bib](references.bib)
+- [Research-to-features traceability matrix](RESEARCH-TO-FEATURES.md)
+- [Research inventory (historical + audits)](historical-research/README.md)
+- [Bibliography reconciliation](historical-research/bibliography-reconciliation.md) · [source register (JSON)](historical-research/source-register.json) · [generated statistics](historical-research/register-stats.md) · [builder](historical-research/build-source-register.py)
+- [Final QC report](QC-REPORT.md)
+
+### Literature reviews (by domain)
+
+- [Scheduling and optimization algorithms](literature/scheduling-algorithms.md)
+- [Calendar protocols and standards](literature/calendar-protocols.md)
+- [Distributed systems and local-first](literature/distributed-systems.md)
+- [Learning science](literature/learning-science.md)
+- [Behavioral science and motivation](literature/behavioral-science.md)
+- [HCI and accessibility](literature/accessibility-and-hci.md)
+
+### Product research
+
+- [Competitive analysis](product-research/competitive-analysis.md)
+- [Pilot study design](product-research/pilot-study-design.md)
+
+### Engineering research
+
+- [Legacy → current engineering consolidation](engineering/README.md)
+- [Reproducible evaluation framework](experiments/evaluation-framework.md)
+
+### Engineering audits (current repository, Dec 2026)
+
+- [2026-12-23 sync audit](2026-12-23-sync-audit.md)
+- [2026-12-24 sync correction](2026-12-24-sync-audit.md)
+- [2026-12-25 sync review](2026-12-25-sync-audit.md)
+- [2026-12-25 recovery audit](2026-12-25-recovery-audit.md)
+- [2026-12-26 MyCamu review](2026-12-26-mycamu-review.md)
+- [2026-12-27 connection roadmap](2026-12-27-connection-roadmap.md)
+- [2026-12-29 beta audit](2026-12-29-beta-audit.md)
+
+## Related repository documents
+
+- [Recovery roadmap](../roadmap.md)
+- [Release status and issue backlog](../release-status.md)
+- [Architecture overview](../architecture.md)
+- [MyCamu architecture](../camu-architecture.md) and [ADR 0001](../adr/0001-mycamu-timetable-sync.md)
+- [Setup](../setup.md) · [Testing](../testing.md)
+- [Design research notes](../calendar-sync-architecture.md) ·
+  [Backend architecture survey](../backend-architecture-research.md)
 
 ## Timeline
 
-| Date | Review | What it found | Status today |
-| --- | --- | --- | --- |
-| 2026-12-23 | [Sync and import audit](2026-12-23-sync-audit.md) | Schema migration, OAuth retry, concurrent sync, browser-import accounting | Fixed |
-| 2026-12-24 | [Sync and import audit, correction pass](2026-12-24-sync-audit.md) | MyCamu week-scoped import, relabeled provider errors, regression coverage | Fixed |
-| 2026-12-25 | [Sync review](2026-12-25-sync-audit.md) | Eight sync/data failures (timezone pruning, overlapping weeks, stale writes, 403 quota misclassified) | Fixed |
-| 2026-12-25 | [Recovery and folder audit](2026-12-25-recovery-audit.md) | The missing connectors survived on disk in `project_phython` | Connectors recovered |
-| 2026-12-26 | [MyCamu sign-in review](2026-12-26-mycamu-review.md) | Three OTP/session defects; portal restricts automated sign-in | Automatic sign-in disabled |
-| 2026-12-27 | [Connection roadmap](2026-12-27-connection-roadmap.md) | Ranked paths to the sign-in-once timetable goal | See roadmap |
-| 2026-12-29 | [Beta audit](2026-12-29-beta-audit.md) | Three data-integrity P0s, CSV escaping, purge, sync ownership, backup | Fixed / tracked |
+| Era                       | Dates    | Documents                                        |
+| ------------------------- | -------- | ------------------------------------------------ |
+| Pre-development research  | Nov 2026 | reading guide, backend brief, 2.0 plan (R01–R03) |
+| Daymark 1.0 / Milestone 2 | Nov 2026 | report, presentation, submission (R04–R06)       |
+| Engineering audits        | Dec 2026 | sync, recovery, MyCamu, roadmap, beta            |
 
-## Documents in this repository
-
-- [`../release-status.md`](../release-status.md) — current state and the
-  ready-to-file GitHub issue backlog.
-- [`../architecture.md`](../architecture.md) — consolidated architecture overview.
-- [`../camu-architecture.md`](../camu-architecture.md) — MyCamu integration map.
-- [`../adr/0001-mycamu-timetable-sync.md`](../adr/0001-mycamu-timetable-sync.md) —
-  the MyCamu decision record.
-- [`../setup.md`](../setup.md) — configuration and provider setup.
-- [`../testing.md`](../testing.md) — how to test and audit dependencies.
+Historical documents are preserved and indexed; audits describe the current
+code. Findings from one era are not evidence for another.
