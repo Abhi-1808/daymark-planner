@@ -30,6 +30,11 @@ session files were committed.
   ready-to-file GitHub issue backlog.
 - [`../architecture.md`](../architecture.md) — consolidated architecture overview.
 - [`../camu-architecture.md`](../camu-architecture.md) — MyCamu integration map.
+- [`../calendar-sync-architecture.md`](../calendar-sync-architecture.md) — design
+  research: UI/layout, state/sync, calendar core, psychology.
+- [`../backend-architecture-research.md`](../backend-architecture-research.md) —
+  planner categories, reward loops, calendar sync protocols.
+- [`../bibliography.md`](../bibliography.md) — all research sources consulted.
 - [`../adr/0001-mycamu-timetable-sync.md`](../adr/0001-mycamu-timetable-sync.md) —
   the MyCamu decision record.
 - [`../setup.md`](../setup.md) — configuration and provider setup.

@@ -25,16 +25,16 @@ next one.
 
 ## Product priority (subjective, to be validated)
 
-| Capability | Priority |
-| --- | --- |
-| Automatic academic timetable integration | 5/5 |
-| Reliable synchronization | 5/5 |
-| Security and privacy | 5/5 |
-| Academic planning | 4/5 |
-| Easy installation | 4/5 |
-| Independent Android | 3/5 |
-| Internal code restructuring | 2/5 |
-| Further visual redesign | 1/5 |
+| Capability                               | Priority |
+| ---------------------------------------- | -------- |
+| Automatic academic timetable integration | 5/5      |
+| Reliable synchronization                 | 5/5      |
+| Security and privacy                     | 5/5      |
+| Academic planning                        | 4/5      |
+| Easy installation                        | 4/5      |
+| Independent Android                      | 3/5      |
+| Internal code restructuring              | 2/5      |
+| Further visual redesign                  | 1/5      |
 
 Daymark's differentiator is reducing the inconvenience of fragmented academic
 platforms. Timetable integration must not be displaced by architecture work or
@@ -58,12 +58,12 @@ ancestor `8219810`). A backup branch
 
 Inspect the legacy connector in four independent layers:
 
-| Layer | Scope | Assessment |
-| --- | --- | --- |
-| 1 — Authentication | Browser login, Microsoft OAuth, OTP | Security and authorization review |
-| 2 — Session management | Token storage, expiry, renewal, logout | Adapt to current encrypted storage |
-| 3 — Data retrieval | Timetable requests and response handling | Verify supported and authorized access |
-| 4 — Data processing | Parsing, normalization, duplicate detection | Strong candidate for selective reuse |
+| Layer                  | Scope                                       | Assessment                             |
+| ---------------------- | ------------------------------------------- | -------------------------------------- |
+| 1 — Authentication     | Browser login, Microsoft OAuth, OTP         | Security and authorization review      |
+| 2 — Session management | Token storage, expiry, renewal, logout      | Adapt to current encrypted storage     |
+| 3 — Data retrieval     | Timetable requests and response handling    | Verify supported and authorized access |
+| 4 — Data processing    | Parsing, normalization, duplicate detection | Strong candidate for selective reuse   |
 
 Also investigate authorized integration methods (Camu/Bennett API, ICS
 subscription, M365-published timetable). Security criteria for Layer 1:
@@ -111,13 +111,13 @@ a server), not just the deployment model.
 
 ## Android architecture options (input to phase 06)
 
-| Architecture | Development cost | Works without laptop | Offline |
-| --- | --- | --- | --- |
-| Existing WebView + local server | Low | No | Limited |
-| WebView + hosted backend | Low–Medium | Yes | Limited |
-| Offline-capable PWA + hosted backend | Medium | Yes | Partial |
-| Flutter + local SQLite + optional backend | High | Yes | Extensive |
-| Fully independent native app | Very high | Yes | Extensive |
+| Architecture                              | Development cost | Works without laptop | Offline   |
+| ----------------------------------------- | ---------------- | -------------------- | --------- |
+| Existing WebView + local server           | Low              | No                   | Limited   |
+| WebView + hosted backend                  | Low–Medium       | Yes                  | Limited   |
+| Offline-capable PWA + hosted backend      | Medium           | Yes                  | Partial   |
+| Flutter + local SQLite + optional backend | High             | Yes                  | Extensive |
+| Fully independent native app              | Very high        | Yes                  | Extensive |
 
 ## Architecture refactoring gate
 
@@ -131,5 +131,7 @@ engineering problems.
 
 - [Research and audit history](research/README.md)
 - [Release status and issue backlog](release-status.md)
+- [Design research (UI, sync, calendar core, psychology)](calendar-sync-architecture.md)
+- [Backend architecture survey (planners, reward loops, sync protocols)](backend-architecture-research.md)
 - [MyCamu architecture map](camu-architecture.md) and
   [ADR 0001](adr/0001-mycamu-timetable-sync.md)
