@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">Daymark system architecture</title>
+  <desc id="desc">Desktop web and Android companion communicate with the same FastAPI server. Connectors read authorized calendars and files; SQLite holds workspace data.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0 0 9 4.5 0 9z" fill="#90afe9"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="418" rx="24" fill="#172238" stroke="#34496e" stroke-width="2"/>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="38" y="53" font-size="31" font-weight="700" fill="#e3ecff">One workspace, one host</text>
+    <text x="39" y="83" font-size="17" fill="#b6c9ec">React interface · FastAPI services · SQLite storage</text>
+    <rect x="38" y="122" width="270" height="111" rx="15" fill="#202e47" stroke="#415982" stroke-width="1.5"/>
+    <text x="57" y="152" font-size="19" font-weight="700" fill="#a8c4ff">Web workspace</text>
+    <text x="57" y="179" font-size="16" fill="#d9e5fa">React + Vite</text>
+    <text x="57" y="202" font-size="16" fill="#d9e5fa">Desktop / responsive browser</text>
+    <rect x="38" y="254" width="270" height="113" rx="15" fill="#202e47" stroke="#415982" stroke-width="1.5"/>
+    <text x="57" y="284" font-size="19" font-weight="700" fill="#a8c4ff">Android companion</text>
+    <text x="57" y="311" font-size="16" fill="#d9e5fa">Flutter WebView</text>
+    <text x="57" y="334" font-size="16" fill="#d9e5fa">Requires HTTPS + password</text>
+    <rect x="390" y="155" width="326" height="151" rx="15" fill="#263e69" stroke="#577ebc" stroke-width="1.5"/>
+    <text x="409" y="185" font-size="19" font-weight="700" fill="#a8c4ff">FastAPI host</text>
+    <text x="409" y="212" font-size="16" fill="#d9e5fa">Same-origin UI and API</text>
+    <text x="409" y="235" font-size="16" fill="#d9e5fa">Auth • record validation</text>
+    <text x="409" y="258" font-size="16" fill="#d9e5fa">Import • planning confirmation</text>
+    <rect x="820" y="117" width="342" height="111" rx="15" fill="#202e47" stroke="#415982" stroke-width="1.5"/>
+    <text x="839" y="147" font-size="19" font-weight="700" fill="#a8c4ff">SQLite workspace</text>
+    <text x="839" y="174" font-size="16" fill="#d9e5fa">Records + preferences</text>
+    <text x="839" y="197" font-size="16" fill="#d9e5fa">Encrypted tokens + sync state</text>
+    <rect x="820" y="256" width="342" height="111" rx="15" fill="#202e47" stroke="#415982" stroke-width="1.5"/>
+    <text x="839" y="286" font-size="19" font-weight="700" fill="#a8c4ff">Authorized sources</text>
+    <text x="839" y="313" font-size="16" fill="#d9e5fa">ICS / CSV • provider APIs</text>
+    <text x="839" y="336" font-size="16" fill="#d9e5fa">Local desktop connectors</text>
+    <path d="M308 177H350V205H390" fill="none" stroke="#90afe9" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M308 310H350V260H390" fill="none" stroke="#90afe9" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M716 202H776V172H820" fill="none" stroke="#90afe9" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M820 311H776V260H716" fill="none" stroke="#90afe9" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="395" y="344" font-size="15" fill="#b6c9ec">Local loopback by default</text>
+    <text x="395" y="368" font-size="15" fill="#b6c9ec">Authenticated HTTPS for remote access</text>
+  </g>
+</svg>

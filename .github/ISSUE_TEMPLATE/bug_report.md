@@ -5,6 +5,8 @@ title: "[bug] "
 labels: bug
 ---
 
+<!-- Security vulnerabilities: follow SECURITY.md; do not include exploit details in public issues. -->
+
 ## Summary
 
 <!-- What went wrong, in one or two sentences. -->
@@ -14,6 +16,7 @@ labels: bug
 - Daymark version or commit:
 - Operating system:
 - Browser or app version (and device for mobile/Android):
+- Assistive technology or accessibility settings, if relevant and you choose to share:
 
 ## Where
 
@@ -43,6 +46,7 @@ labels: bug
 
 - [ ] Yes
 - [ ] No
+- [ ] Not checked
 
 ## Logs / screenshots
 

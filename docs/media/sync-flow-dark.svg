@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
+  <title id="title">Provider refresh data flow</title>
+  <desc id="desc">A connector retrieves a source snapshot and validates completeness. A valid current attempt commits records and revision atomically so the UI refreshes. Failure preserves the prior snapshot.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0 0 9 4.5 0 9z" fill="#90afe9"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="398" rx="24" fill="#172238" stroke="#34496e" stroke-width="2"/>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="38" y="53" font-size="31" font-weight="700" fill="#e3ecff">Refresh without losing the last good schedule</text>
+    <text x="39" y="83" font-size="17" fill="#b6c9ec">Provider snapshot lifecycle</text>
+    <rect x="35" y="122" width="244" height="108" rx="15" fill="#202e47" stroke="#415982" stroke-width="1.5"/>
+    <text x="54" y="152" font-size="19" font-weight="700" fill="#a8c4ff">01  Fetch</text>
+    <text x="54" y="179" font-size="16" fill="#d9e5fa">Authorized provider</text>
+    <text x="54" y="202" font-size="16" fill="#d9e5fa">or calendar source</text>
+    <rect x="330" y="122" width="244" height="108" rx="15" fill="#202e47" stroke="#415982" stroke-width="1.5"/>
+    <text x="349" y="152" font-size="19" font-weight="700" fill="#a8c4ff">02  Validate</text>
+    <text x="349" y="179" font-size="16" fill="#d9e5fa">Response completeness</text>
+    <text x="349" y="202" font-size="16" fill="#d9e5fa">Current attempt ownership</text>
+    <rect x="625" y="122" width="244" height="108" rx="15" fill="#233b66" stroke="#587bc3" stroke-width="1.5"/>
+    <text x="644" y="152" font-size="19" font-weight="700" fill="#a8c4ff">03  Publish</text>
+    <text x="644" y="179" font-size="16" fill="#d9e5fa">Atomic record + status</text>
+    <text x="644" y="202" font-size="16" fill="#d9e5fa">Revision advances</text>
+    <rect x="920" y="122" width="245" height="108" rx="15" fill="#202e47" stroke="#415982" stroke-width="1.5"/>
+    <text x="939" y="152" font-size="19" font-weight="700" fill="#a8c4ff">04  Refresh UI</text>
+    <text x="939" y="179" font-size="16" fill="#d9e5fa">Poll change token</text>
+    <text x="939" y="202" font-size="16" fill="#d9e5fa">Fetch changed workspace</text>
+    <path d="M279 176H330" fill="none" stroke="#90afe9" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M574 176H625" fill="none" stroke="#90afe9" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M869 176H920" fill="none" stroke="#90afe9" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M452 230V284H625" fill="none" stroke="#cda66d" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="465" y="268" font-size="16" fill="#f8cb83">Failure or stale attempt</text>
+    <rect x="625" y="266" width="540" height="95" rx="15" fill="#3b3027" stroke="#806942" stroke-width="1.5"/>
+    <text x="644" y="296" font-size="19" font-weight="700" fill="#f8cb83">Retain previous snapshot</text>
+    <text x="644" y="323" font-size="16" fill="#d9e5fa">Show safe error and keep prior schedule available</text>
+  </g>
+</svg>
