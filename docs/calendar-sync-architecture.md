@@ -84,4 +84,4 @@ Calendar Integration (Nango, 2026) · SDT in behavior change apps (Ryan & Deci) 
 The Sustainability Paradox in Digital Behavior Change Interventions (JMIR, 2026) · Habit automaticity (Lally et al., 2010) · Time perception in adult ADHD
 (PMC) · Cal.com · Habitica.
 
-Full list with links: [bibliography](bibliography.md).
+Full list with links: [bibliography](research/BIBLIOGRAPHY.md).

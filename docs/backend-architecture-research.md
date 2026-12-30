@@ -113,4 +113,4 @@ a Real-Time Google Calendar API Integration (Nango) · Gamified Habit Formation:
 Replicache · Local-First Software (PowerSync) · Local-First Sync Alternatives
 (ElectricSQL).
 
-Full list with links: [bibliography](bibliography.md).
+Full list with links: [bibliography](research/BIBLIOGRAPHY.md).
