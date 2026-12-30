@@ -5,9 +5,13 @@
     "reconciliation": "docs/research/historical-research/bibliography-reconciliation.md",
     "builder": "docs/research/historical-research/build-source-register.py"
   },
+  "validation": {
+    "issue_count": 0,
+    "issues": []
+  },
   "counts": {
     "annotated_entries": 52,
-    "bibtex_entries": 21,
+    "bibtex_entries": 22,
     "historical_reference_rows": 45,
     "duplicate_historical_rows": 5,
     "non_duplicate_historical_rows": 40,
@@ -30,6 +34,13 @@
     "unverified": 20,
     "verified": 13
   },
+  "peer_reviewed_verified": [
+    "B1",
+    "D2",
+    "G1",
+    "G2",
+    "L1"
+  ],
   "duplicate_rows": [
     {
       "document": "R01",
@@ -90,7 +101,7 @@
     },
     {
       "canonical_id": "S1",
-      "source": "OAuth 2.0 Security Best Current Practice (RFC 9700) / PKCE RFC 7636",
+      "source": "RFC 9700 (BCP 240) — *Best Current Practice for OAuth 2.0 Security* (Lodderstedt, Bradley, Labunets, Fett, Jan 2025) · https://www.rfc-editor.org/info/rfc9700",
       "evidence_class": "standard"
     },
     {
@@ -620,7 +631,7 @@
     },
     {
       "canonical_id": "H1",
-      "source": "WCAG 2.2 (W3C) — §2.1.1, §2.4.7, §2.4.11 · https://www.w3.org/TR/WCAG22/",
+      "source": "WCAG 2.2 (W3C) — §2.1.1 Keyboard, §2.4.7 Focus Visible, §2.5.8 Target Size (Minimum) · https://www.w3.org/TR/WCAG22/",
       "relevance": "Keyboard operation, focus visible, target size",
       "evidence_class_raw": "Standard",
       "evidence_class": "standard",
@@ -682,7 +693,7 @@
     },
     {
       "canonical_id": "S1",
-      "source": "OAuth 2.0 Security Best Current Practice (RFC 9700) / PKCE RFC 7636",
+      "source": "RFC 9700 (BCP 240) — *Best Current Practice for OAuth 2.0 Security* (Lodderstedt, Bradley, Labunets, Fett, Jan 2025) · https://www.rfc-editor.org/info/rfc9700",
       "relevance": "OAuth hardening; Daymark PKCE flows",
       "evidence_class_raw": "Standard",
       "evidence_class": "standard",
@@ -691,7 +702,9 @@
       "annotated_ids": [
         "S1"
       ],
-      "bibtex_keys": [],
+      "bibtex_keys": [
+        "rfc9700"
+      ],
       "duplicate_historical_rows": []
     },
     {
@@ -725,7 +738,7 @@
     {
       "canonical_id": "E1",
       "source": "SQLite Backup API · https://sqlite.org/backup.html",
-      "relevance": "Backup/restore mechanism",
+      "relevance": "*Not used by Daymark.* Daymark's backup is a **logical workspace backup** (JSON of records/preferences/dismissals via `store.backup()`), not SQLite's Online Backup API. Kept as the contrast reference",
       "evidence_class_raw": "Official docs",
       "evidence_class": "official-docs",
       "verification": "verified",
@@ -1182,6 +1195,7 @@
     "rfc5545",
     "rfc4791",
     "rfc10051",
+    "rfc9700",
     "rfc6749",
     "rfc7636",
     "kleppmann2019local",

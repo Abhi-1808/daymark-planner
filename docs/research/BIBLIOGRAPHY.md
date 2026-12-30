@@ -71,7 +71,7 @@ Machine-readable citations: [`references.bib`](references.bib).
 
 | #   | Source                                                                       | Class             | Relevance                                      |
 | --- | ---------------------------------------------------------------------------- | ----------------- | ---------------------------------------------- |
-| H1  | **WCAG 2.2** (W3C) — §2.1.1, §2.4.7, §2.4.11 · https://www.w3.org/TR/WCAG22/ | Standard          | Keyboard operation, focus visible, target size |
+| H1  | **WCAG 2.2** (W3C) — §2.1.1 Keyboard, §2.4.7 Focus Visible, §2.5.8 Target Size (Minimum) · https://www.w3.org/TR/WCAG22/ | Standard          | Keyboard operation, focus visible, target size |
 | H2  | _Gamified To-Do List Apps for ADHD, Compared (2026)_ — AFFiNE                | Industry article  | Planner category comparison                    |
 | H3  | GOV.UK Service Manual — _User research in beta_ / _Measuring success_        | Official guidance | Public-sector UX research method               |
 
@@ -79,7 +79,7 @@ Machine-readable citations: [`references.bib`](references.bib).
 
 | #   | Source                                                                 | Class         | Relevance                                        |
 | --- | ---------------------------------------------------------------------- | ------------- | ------------------------------------------------ |
-| S1  | OAuth 2.0 Security Best Current Practice (RFC 9700) / PKCE RFC 7636    | Standard      | OAuth hardening; Daymark PKCE flows              |
+| S1  | **RFC 9700** (BCP 240) — *Best Current Practice for OAuth 2.0 Security* (Lodderstedt, Bradley, Labunets, Fett, Jan 2025) · https://www.rfc-editor.org/info/rfc9700 | Standard      | OAuth hardening; Daymark PKCE flows              |
 | S2  | Microsoft Entra — authorization code flow, redirect URI, consent types | Official docs | Microsoft public-client + confidential OAuth     |
 | S3  | Google OAuth 2.0 — native app / web server / scopes / verification     | Official docs | Google Desktop OAuth, account-swap subject check |
 
@@ -87,7 +87,7 @@ Machine-readable citations: [`references.bib`](references.bib).
 
 | #   | Source                                                              | Class             | Relevance                |
 | --- | ------------------------------------------------------------------- | ----------------- | ------------------------ |
-| E1  | SQLite Backup API · https://sqlite.org/backup.html                  | Official docs     | Backup/restore mechanism |
+| E1  | SQLite Backup API · https://sqlite.org/backup.html                  | Official docs     | *Not used by Daymark.* Daymark's backup is a **logical workspace backup** (JSON of records/preferences/dismissals via `store.backup()`), not SQLite's Online Backup API. Kept as the contrast reference |
 | E2  | GOV.UK — _Measuring the success of your service_                    | Official guidance | Pilot success measures   |
 | E3  | IEEE Professional Communication Society — _Write Effective Reports_ | Official guidance | Report/method structure  |
 

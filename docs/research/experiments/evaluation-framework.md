@@ -6,20 +6,21 @@ none is a measured result yet.
 
 ## Candidate metrics
 
-| # | Metric | Definition | How to measure |
-| --- | --- | --- | --- |
-| M1 | Scheduling feasibility | Fraction of scenarios where the planner returns a feasible plan (or explicitly reports unscheduled work) | Synthetic fixture suite |
-| M2 | Work allocated before deadline | Allocated minutes / work minutes due within the window | Fixture suite |
-| M3 | Unscheduled workload | Minutes reported as unallocated (correctly surfaced, not hidden) | Fixture suite |
-| M4 | Conflict detection accuracy | Precision/recall of overlap detection vs. labelled fixtures | Labelled fixtures |
-| M5 | Calendar import correctness | Imported records vs. source (time, recurrence, DST) | ICS/CSV fixtures |
-| M6 | Synchronization latency | Time from provider change to local record (simulated) | Mock transport |
-| M7 | Duplicate prevention | Duplicate rows after repeated/re-scoped imports | Fixture suite |
-| M8 | Recovery after incomplete response | Previous records preserved after a malformed/partial response | Release-safety tests |
-| M9 | Runtime and memory scaling | Plan/import time vs. input size (1k/5k/10k) | Benchmark script |
-| M10 | Offline and reconnect behaviour | Offline view, reconnect, protected lock | Browser smoke |
-| M11 | Accessibility | Automated (axe) + keyboard journey | Manual + axe |
-| M12 | Time to complete a planning task | Seconds to build+confirm a plan | Pilot study |
+| #   | Metric                             | Definition                                                                                               | How to measure          |
+| --- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------- |
+| M1a | Schedule validity                  | Fraction of scenarios where the produced plan is **structurally valid**: no overlaps, no block outside planning hours, no block inside a busy event, and every block ends after it starts | Synthetic fixture suite |
+| M1b | Workload coverage                  | Allocated work minutes / total work minutes the student intended to plan (regardless of deadline)      | Fixture suite           |
+| M1c | Deadline satisfaction              | Fraction of work due by a deadline that is allocated to a slot that **ends before** that deadline      | Fixture suite           |
+| M2  | Unscheduled workload               | Minutes reported as unallocated (correctly surfaced, not hidden)                                         | Fixture suite           |
+| M4  | Conflict detection accuracy        | Precision/recall of overlap detection vs. labelled fixtures                                              | Labelled fixtures       |
+| M5  | Calendar import correctness        | Imported records vs. source (time, recurrence, DST)                                                      | ICS/CSV fixtures        |
+| M6  | Synchronization latency            | Time from provider change to local record (simulated)                                                    | Mock transport          |
+| M7  | Duplicate prevention               | Duplicate rows after repeated/re-scoped imports                                                          | Fixture suite           |
+| M8  | Recovery after incomplete response | Previous records preserved after a malformed/partial response                                            | Release-safety tests    |
+| M9  | Runtime and memory scaling         | Plan/import time vs. input size (1k/5k/10k)                                                              | Benchmark script        |
+| M10 | Offline and reconnect behaviour    | Offline view, reconnect, protected lock                                                                  | Browser smoke           |
+| M11 | Accessibility                      | Automated (axe) + keyboard journey                                                                       | Manual + axe            |
+| M12 | Time to complete a planning task   | Seconds to build+confirm a plan                                                                          | Pilot study             |
 
 ## Datasets and fixtures
 

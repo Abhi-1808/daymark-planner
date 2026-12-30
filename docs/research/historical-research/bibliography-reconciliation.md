@@ -3,7 +3,15 @@
 Maps every reference in the original research documents to its entry in
 [`../BIBLIOGRAPHY.md`](../BIBLIOGRAPHY.md). **No references were added to
 inflate the count** — the table records where each original source went,
-which were duplicates, which were excluded, and which could not be verified.
+which rows were duplicates, which were excluded, and which could not be verified.
+
+**Scope note — annotated-reference reconciliation, not canonical-source
+deduplication.** Each tool works at the *annotated-reference* level: it maps
+historical reference rows to annotated entry IDs (A1, C1, …). It does **not**
+merge two annotated IDs that describe the same work under different roles
+(for example G4 and P8 are both Habitica). Duplicate detection therefore
+counts and reports duplicate *rows* in the tables; a full canonical-source
+merge is out of scope for this tool.
 
 ## Source documents reconciled
 
@@ -170,6 +178,8 @@ lists of R01/R02/R04; their DOIs were verified independently. The other eight
 are normative standards, official documentation or internal project sources
 used to support the engineering decisions.
 
-**Note on the counts:** none is a research-quality claim. The verified
-peer-reviewed set is the 6 DOIs (Dunlosky, Shapiro, Ryan & Deci, Lally,
-Sailer) plus the standards/regulators listed above.
+**Note on the counts:** none is a research-quality claim. The register
+records **5 verified peer-reviewed** entries (Dunlosky L1, Shapiro D2,
+Ryan & Deci B1, Lally G1, Sailer G2), plus the standards/regulators listed
+above. All register statistics are emitted by `build-source-register.py` into
+[`register-stats.md`](register-stats.md).

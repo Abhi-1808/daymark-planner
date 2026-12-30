@@ -7,8 +7,8 @@ users, and keep planning effort low.
 
 ## Standards and guidance
 
-- **WCAG 2.2** (W3C) — §2.1.1 Keyboard, §2.4.7 Focus Visible, §2.4.11 Focus Not
-  Obscured · https://www.w3.org/TR/WCAG22/
+- **WCAG 2.2** (W3C) — §2.1.1 Keyboard, §2.4.7 Focus Visible, §2.5.8 Target Size
+  (Minimum) · https://www.w3.org/TR/WCAG22/
 - **GOV.UK Service Manual** — user research and measuring success (official
   guidance).
 - **ADHD time-perception review** (PMC) — proportional timelines and countdowns.

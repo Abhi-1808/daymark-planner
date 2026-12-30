@@ -41,9 +41,10 @@ syncs, imports and multiple sessions touch it.
 
 ## Relevance to Daymark
 
-- Daymark **is** local-first: FastAPI + SQLite on the device, an offline
-  browser snapshot for unprotected workspaces, and a lightweight
-  revision-token poll.
+- Daymark is **local-only**, not a multi-device local-first system: one FastAPI
+  + SQLite server on the device, a read-only offline browser snapshot for
+  unprotected workspaces, and a lightweight revision-token poll. There is no
+  cross-device sync, merge or offline mutation queue.
 - Daymark does **not** use CRDTs. Its concurrency model is optimistic
   revision checks (a `revision` hash) plus session revocation for multiple
   tabs, and durable sync-attempt ownership for background refreshes.
@@ -52,7 +53,7 @@ syncs, imports and multiple sessions touch it.
 
 | Concept | File | Status |
 | --- | --- | --- |
-| Local-first SQLite store | `backend/store.py` | Implemented and verified |
+| On-device SQLite store | `backend/store.py` | Implemented and verified |
 | Revision optimistic concurrency | `store.py::add_plan` / `revision` | Implemented and verified |
 | Sync-attempt ownership | `store.py::begin_sync` / `finish_sync` | Implemented and verified |
 | Offline browser snapshot | `frontend/src/api.js`, `app.jsx` | Implemented and verified |

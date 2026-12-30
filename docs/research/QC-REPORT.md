@@ -125,12 +125,30 @@ tooling rather than assertion:
   mapping is an explicit data file (`bibtex-mapping.json`), not hidden in code.
 - **Counts recomputed from the register:** 45 historical rows, 5 duplicates,
   40 non-duplicate rows → 41 distinct mapped annotated ids, 11 introduced
-  sources, 52 annotated, 21 BibTeX. The incorrect "38 unique / 7 duplicates"
-  figure is removed.
+  sources, 52 annotated, 22 BibTeX (21 + RFC 9700). The incorrect
+  "38 unique / 7 duplicates" figure is removed. All statistics are emitted by
+  the builder into [`register-stats.md`](historical-research/register-stats.md).
 - **Sources introduced beyond the historical documents** are listed explicitly
   (B1, G1, G2, C6, S1, S2, S3, I1, I2, I3, I5).
 - **Evidence classes** are now one of: peer-reviewed, textbook, standard,
-  official-docs, government, product-docs, industry, internal.
+  official-docs, government, product-docs, industry, internal; the breakdown
+  sums to the 52 annotated entries (see `register-stats.md`).
+- **Verified peer-reviewed entries: 5** (Dunlosky, Shapiro, Ryan & Deci,
+  Lally, Sailer) — corrected from an earlier miscount of 6.
+- **Validation:** the builder now checks duplicate annotated ids, missing
+  BibTeX keys, unknown annotated ids in historical mappings, duplicate rows
+  without a prior row, missing evidence classes and unmapped BibTeX keys
+  (`validation.issue_count` in the register; 0 issues at present).
+- **Scope:** the tool is *annotated-reference reconciliation*, not
+  canonical-source deduplication (G4/P8 share one work and are not merged).
+- **Local-only, not local-first:** CITATION.cff, architecture.md, the matrix
+  and the distributed-systems review now say local-only (no cross-device
+  sync/merge); Kleppmann is cited as the conceptual reference only.
+- **WCAG:** criterion references corrected — Target Size (Minimum) is 2.5.8
+  (2.4.11 is Focus Not Obscured).
+- **CSV / backup:** CSV escape symbol is `transfer.py::needs_apostrophe_escape`
+  (not models.py); backup is a logical workspace backup (JSON), not SQLite's
+  Online Backup API.
 - **Android status** corrected against CI: the "Daymark checks" run on
   `13e31cd` passed, including the android job whose log shows the debug APK
   built (`✓ Built …/app-debug.apk`); NDK/APK CI blocker resolved, physical
