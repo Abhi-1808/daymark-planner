@@ -1,0 +1,23 @@
+{
+  "A1": ["sedgewick2011algorithms"],
+  "C1": ["rfc5545"],
+  "C2": ["rfc4791"],
+  "C3": ["rfc10051"],
+  "C4": ["truto2026unified"],
+  "C5": ["nango2026google"],
+  "C6": ["rfc6749", "rfc7636"],
+  "D1": ["kleppmann2019local"],
+  "D2": ["shapiro2011crdt"],
+  "L1": ["dunlosky2013improving"],
+  "B1": ["ryan2000sdt"],
+  "G1": ["lally2010habits"],
+  "G2": ["sailer2017gamification"],
+  "H1": ["wcag22"],
+  "E1": ["sqlitebackup"],
+  "P12": ["moe2024aishe"],
+  "P13": ["toolfinder2026planner"],
+  "P14": ["habitica2026blacksmiths"],
+  "P15": ["bennett2026csae100"],
+  "S1": ["rfc9700"],
+  "G4": ["habitica2026blacksmiths"]
+}

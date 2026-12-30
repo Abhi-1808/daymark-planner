@@ -6,6 +6,7 @@ This page tracks beta readiness. Completed code work is separated from work
 that still needs provider access, a packaging decision, or physical hardware.
 Open blockers are tracked in the linked GitHub issues. For the investigation
 history behind these decisions, see the [research and audit history](research/README.md).
+The phased plan is in the [recovery roadmap](roadmap.md).
 
 ## Latest local verification
 

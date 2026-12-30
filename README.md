@@ -185,12 +185,38 @@ Please do not include passwords, login codes, token files, private calendar
 links, local databases, or personal schedules in issues or pull requests. Use
 GitHub's private security reporting for suspected security problems.
 
+## Research and engineering foundations
+
+Daymark's design is informed by a wider body of research than this README can
+cover. The [research hub](docs/research/README.md) connects the foundational
+literature, product analysis, the Daymark 2.0 blueprint, the Milestone 2
+engineering report and the 2026 engineering audits to the code, and separates
+implemented features from proposals and open questions.
+
+- [Research methodology](docs/research/RESEARCH-METHODOLOGY.md) — evidence
+  classes, status vocabulary and reproducibility rules
+- [Literature reviews](docs/research/README.md#literature-reviews-by-domain) —
+  scheduling, calendar protocols, local-first, learning science, behavioural
+  science, HCI/accessibility
+- [Research-to-features matrix](docs/research/RESEARCH-TO-FEATURES.md) —
+  finding → decision → code → validation
+- [Annotated bibliography](docs/research/BIBLIOGRAPHY.md) and
+  [references.bib](docs/research/references.bib)
+- [Engineering research](docs/research/engineering/README.md) and
+  [evaluation framework](docs/research/experiments/evaluation-framework.md)
+
+Anything described as a proposal (for example CRDTs, an independent local
+Android app, or reward loops) is **not** implemented; the matrix says so.
+
 ## Explore more
 
 - [Setup and account-connection guide](docs/setup.md)
 - [Testing guide](docs/testing.md)
 - [Architecture overview](docs/architecture.md)
+- [Design research](docs/calendar-sync-architecture.md)
+- [Backend architecture survey](docs/backend-architecture-research.md)
 - [Research and audit history](docs/research/README.md)
+- [Annotated bibliography](docs/research/BIBLIOGRAPHY.md)
 - [Android guide](mobile/README.md)
 - [Beta release status](docs/release-status.md)
 - [Changelog](CHANGELOG.md)
