@@ -142,12 +142,12 @@ been replaced with the computed figures.
 | Distinct mapped annotated IDs | **41** | 40 rows → 41 IDs (R01 #17 maps to two: G4 / P8) |
 | Annotated IDs without a historical mapping | **11** | see the table below |
 | Annotated bibliography entries | **52** | 41 mapped + 11 additional |
-| BibTeX entries (`references.bib`) | **21** | a curated subset of the 52 |
+| BibTeX entries (`references.bib`) | **22** | a curated subset of the 52 |
 
 **41 + 11 = 52.** The annotated bibliography is the historical works mapped
 plus the 11 sources introduced beyond the historical documents (below).
 
-**52 → 21.** `references.bib` is a curated subset of the 52 annotated entries,
+**52 → 22.** `references.bib` is a curated subset of the 52 annotated entries,
 not all of them: it covers the peer-reviewed articles, standards, the
 Sedgewick book and selected reports. Product pages (P1–P11), internal sources
 (I1–I5) and several industry articles have no BibTeX record; the annotated

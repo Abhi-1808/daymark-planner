@@ -9,7 +9,7 @@ Columns: **Finding / source → Decision → Implementation → Validation → S
 
 | Area                            | Finding (source)                                      | Decision                                   | Implementation (`file::symbol`)                                        | Validation (test / experiment)                                                                  | Status                                                                |
 | ------------------------------- | ----------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| On-device storage                | On-device primary state (Kleppmann 2019, D1; used as conceptual reference only — see note) | SQLite on device, local-only server        | `backend/store.py`, `backend/main.py`                                 | `tests/test_api.py`; `browser_smoke.py::exercise` (offline)                                     | **Implemented and verified**                                          |
+| On-device storage                | On-device primary state (Kleppmann 2019, D1; used as conceptual reference only — see note) | SQLite on device, self-hosted single-user server        | `backend/store.py`, `backend/main.py`                                 | `tests/test_api.py`; `browser_smoke.py::exercise` (offline)                                     | **Implemented and verified**                                          |
 | Optimistic concurrency          | A schedule can change after preview (Milestone 2 R04) | `revision` hash checked at save            | `store.py::add_plan`, `main.py::plan`                                 | `evidence-results.json` T5–T6 (Daymark 1.0); `test_api.py::test_plan_rejects_stale_or_repeated_confirmation` | **Implemented and verified**                                          |
 | Study plan generation           | Distributed practice (Dunlosky 2013, L1)              | Optional multi-day spreading + exam prep   | `frontend/src/planner.js`, `study.jsx`                                | `tests/planner.test.mjs`; `evidence-results.json` T1–T4                                         | **Implemented and verified** (technique; learning benefit unmeasured) |
 | Study preview                   | Reviewable plan before save (R02/R04)                 | Preview + explicit confirm                 | `frontend/src/study.jsx`, `planner.js`                                | `test_api.py::test_plan_rejects_stale_or_repeated_confirmation`; `browser_smoke.py::exercise`   | **Implemented and verified**                                          |
@@ -55,10 +55,10 @@ Columns: **Finding / source → Decision → Implementation → Validation → S
 
 ## Notes on what is _not_ claimed
 
-- **Local-only, not multi-device local-first.** Daymark stores data on the
-  device (SQLite) and runs a local-only server; it has no cross-device sync,
-  merge or offline mutation queue. Kleppmann (D1) is cited as the conceptual
-  reference for on-device primary state only.
+- **Self-hosted, single-user, not multi-device local-first.** Daymark stores
+  data on the device (SQLite) and runs a self-hosted single-user server; it has
+  no cross-device sync, merge or offline mutation queue. Kleppmann (D1) is
+  cited as the conceptual reference for on-device primary state only.
 - CRDTs, an independent local-first Android backend and sweep-line
   optimization were **proposals in the research**; the matrix marks them as
   research-informed proposals, not implemented features.

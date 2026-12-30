@@ -41,10 +41,11 @@ syncs, imports and multiple sessions touch it.
 
 ## Relevance to Daymark
 
-- Daymark is **local-only**, not a multi-device local-first system: one FastAPI
-  + SQLite server on the device, a read-only offline browser snapshot for
-  unprotected workspaces, and a lightweight revision-token poll. There is no
-  cross-device sync, merge or offline mutation queue.
+- Daymark is a **self-hosted, single-user** planner, not a multi-device
+  local-first system: one FastAPI + SQLite server on the device, a read-only
+  offline browser snapshot for unprotected workspaces, and a lightweight
+  revision-token poll. There is no cross-device sync, merge or offline
+  mutation queue.
 - Daymark does **not** use CRDTs. Its concurrency model is optimistic
   revision checks (a `revision` hash) plus session revocation for multiple
   tabs, and durable sync-attempt ownership for background refreshes.

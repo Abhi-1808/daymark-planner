@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use or reference Daymark, cite it as below."
-title: "Daymark: a local-only student planner"
+title: "Daymark: a self-hosted, single-user student planner"
 type: software
 authors:
   - family-names: "Arya"
@@ -10,14 +10,14 @@ license-url: "https://github.com/Abhi-1808/daymark-planner/blob/main/COPYRIGHT.m
 repository-code: "https://github.com/Abhi-1808/daymark-planner"
 version: "1.0.0"
 abstract: >-
-  Daymark is a local-only student planner that brings a timetable, assignments,
+  Daymark is a self-hosted, single-user student planner that brings a timetable, assignments,
   exams and study time into one workspace and turns them into a reviewable study
   plan. FastAPI and SQLite run on the device; the React interface is shared with
   a Flutter Android companion. The repository includes the research literature,
   design research and engineering audits behind its design.
 keywords:
   - student planner
-  - local-only
+  - self-hosted
   - calendar
   - iCalendar
   - scheduling
