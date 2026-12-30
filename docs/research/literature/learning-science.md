@@ -7,8 +7,8 @@ overclaiming learning outcomes?
 
 ## Existing literature
 
-- **Dunlosky et al. (2013)**, *Improving Students' Learning With Effective
-  Learning Techniques*, Psychological Science in the Public Interest 14(1),
+- **Dunlosky et al. (2013)**, _Improving Students' Learning With Effective
+  Learning Techniques_, Psychological Science in the Public Interest 14(1),
   4–58. DOI [10.1177/1529100612453266](https://doi.org/10.1177/1529100612453266).
   Rated 10 study techniques by utility. **Distributed practice** was rated
   high-utility; rereading and highlighting low.
@@ -17,7 +17,7 @@ overclaiming learning outcomes?
 
 - Spreading study across days (distributed practice) is one of the few
   techniques with strong evidence.
-- The paper measures *learning techniques*, not *planners*. It does **not**
+- The paper measures _learning techniques_, not _planners_. It does **not**
   show that using a planner improves grades or retention.
 
 ## Contrasting approaches
@@ -33,7 +33,7 @@ blocking. Distributed practice has the stronger evidence base.
 ## Relevance to Daymark
 
 Daymark offers **optional multi-day spreading** of study work and **Exam prep**
-spaced revision. These implement an evidence-supported *technique*, but the
+spaced revision. These implement an evidence-supported _technique_, but the
 benefit to Daymark users is unmeasured.
 
 ## Existing implementation
@@ -41,6 +41,13 @@ benefit to Daymark users is unmeasured.
 - Study planner with spreading: `frontend/src/planner.js` (`buildPlan`).
 - Exam prep: `frontend/src/study.jsx`.
 - Scheduled refresh / recurrence: `backend/transfer.py`.
+
+## Alternative approaches considered
+
+- Single-session cramming — weaker evidence base.
+- Automatic spaced repetition (SRS like Anki) — **deferred**; Daymark offers
+  optional multi-day spreading, not a card-based SRS.
+- Claiming learning-outcome benefit — **rejected**; no Daymark evidence.
 
 ## Open questions
 

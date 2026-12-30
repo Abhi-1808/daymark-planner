@@ -26,6 +26,22 @@ punishing users.
 - Streaks should be forgiving (a missed day is buffered) and progress
   difficulty-weighted, not flat.
 
+## Contrasting approaches
+
+| Approach | Mechanism | Risk | Evidence alignment |
+| --- | --- | --- | --- |
+| Punitive streak loss | loss aversion | burnout, over-justification | contradicts SDT |
+| Flat points/rewards | extrinsic reward | plateau, complexity creep | weak |
+| Forgiving, difficulty-weighted progress | competence signal | low | aligns with SDT + Lally |
+| No reward mechanics | rely on usefulness | no pull to return | safe default (Daymark today) |
+
+## Alternative approaches considered
+
+- Punitive streaks — **rejected** (erodes intrinsic motivation).
+- Flat XP — **rejected** as a first design (plateau/complexity).
+- Forgiving streak / difficulty-weighted progress — **research-informed
+  proposal**, not built.
+
 ## Relevance to Daymark
 
 - Daymark's proportional **Today timeline** and **time-left** display align
@@ -34,13 +50,13 @@ punishing users.
   evidence points to forgiving streaks and difficulty weighting, and away
   from punitive loss.
 
-## Status
+## Existing implementation
 
-| Item | Status |
-| --- | --- |
-| Visual timeboxing, time-left display | Implemented (`frontend/src/today.jsx`) |
-| Reward / habit loop | **Research-informed proposal** (not built) |
-| Forgiving-streak design | **Research-informed proposal** |
+| Item | File | Status |
+| --- | --- | --- |
+| Visual timeboxing, time-left display | `frontend/src/today.jsx` | Implemented (`frontend/src/today.jsx`) |
+| Reward / habit loop | — | **Research-informed proposal** (not built) |
+| Forgiving-streak design | — | **Research-informed proposal** |
 
 ## Limitations
 

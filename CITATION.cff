@@ -6,10 +6,10 @@ authors:
   - family-names: "Arya"
     given-names: "Abhishek Kumar"
     affiliation: "Bennett University"
-license: LicenseRef-Proprietary
+license-url: "https://github.com/Abhi-1808/daymark-planner/blob/main/COPYRIGHT.md"
 repository-code: "https://github.com/Abhi-1808/daymark-planner"
-version: "0.1.0"
-date-released: "2026-12-29"
+version: "1.0.0"
+date-released: "2026-12-30"
 abstract: >-
   Daymark is a local-first student planner that brings a timetable, assignments,
   exams and study time into one workspace and turns them into a reviewable study
