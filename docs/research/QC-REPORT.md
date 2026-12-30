@@ -50,13 +50,13 @@ Validated with `cffconvert --validate` against the **CFF 1.2.0 JSON schema**
 
 **Five local commits** (all on `docs/research-foundations`):
 
-| Commit | Subject | Assignment phase | Related? |
-| --- | --- | --- | --- |
-| `4855a37` | Align markdown table separators in research docs | formatting of existing audits | related (cosmetic) |
-| `0333230` | Add revised recovery roadmap | roadmap (research direction) | related |
-| `80c8588` | Add design research and bibliography docs | document the two reading briefs | related |
-| `f50603d` | Research hub: methodology, inventory, bibliography, traceability | Phases 1, 2, 4, 8 | related |
-| `c48dd54` | Literature reviews, engineering research, evaluation, product research | Phases 3, 5, 6, 7 | related |
+| Commit    | Subject                                                                | Assignment phase                | Related?           |
+| --------- | ---------------------------------------------------------------------- | ------------------------------- | ------------------ |
+| `4855a37` | Align markdown table separators in research docs                       | formatting of existing audits   | related (cosmetic) |
+| `0333230` | Add revised recovery roadmap                                           | roadmap (research direction)    | related            |
+| `80c8588` | Add design research and bibliography docs                              | document the two reading briefs | related            |
+| `f50603d` | Research hub: methodology, inventory, bibliography, traceability       | Phases 1, 2, 4, 8               | related            |
+| `c48dd54` | Literature reviews, engineering research, evaluation, product research | Phases 3, 5, 6, 7               | related            |
 
 **Files changed vs `origin/main`:** 28 paths — **all documentation**
 (`docs/**`, `README.md`, `CITATION.cff`). **No application code changed**
@@ -77,13 +77,13 @@ research problem · findings · **contrasting approaches** · **limitations of
 the evidence** · **alternative approaches considered** · relevance · existing
 implementation · open questions.
 
-| Document | Had synthesis gap | Fixed |
-| --- | --- | --- |
-| scheduling-algorithms | complete | — |
-| learning-science | lacked "alternative approaches" | added |
-| distributed-systems | lacked contrast/limitations/alternatives | added |
-| calendar-protocols | lacked contrast/limitations/alternatives | added |
-| behavioral-science | lacked contrast/alternatives | added |
+| Document              | Had synthesis gap                        | Fixed |
+| --------------------- | ---------------------------------------- | ----- |
+| scheduling-algorithms | complete                                 | —     |
+| learning-science      | lacked "alternative approaches"          | added |
+| distributed-systems   | lacked contrast/limitations/alternatives | added |
+| calendar-protocols    | lacked contrast/limitations/alternatives | added |
+| behavioral-science    | lacked contrast/alternatives             | added |
 | accessibility-and-hci | lacked contrast/limitations/alternatives | added |
 
 Each doc now has genuine synthesis: a comparison table, an explicit evidence
@@ -100,18 +100,20 @@ row cites a real test function or experiment.
   actual test functions in the codebase (all verified FOUND).
 - **Backup/restore was mis-marked "Implemented and verified".** It is
   implemented (`backend/backup.py`, `store.backup`/`restore_backup`,
-  `main.py:/api/backup.json`) but has **no test** (grep: 0 test references).
-  Corrected to **"Implemented but incompletely verified (no test)"**.
+  `main.py:/api/backup.json`) but **lacks identified dedicated test coverage**
+  (grep of `tests/` found 0 references; a full coverage review was not
+  performed). Corrected to **"Implemented; lacks identified dedicated test
+  coverage"**.
 - A typo (`bubble smoke`) fixed to `browser_smoke.py::protected_revocation`.
 - All commit hashes in the matrix verified with `git cat-file`.
 
 ## Summary of corrections applied
 
-| Area | Correction |
-| --- | --- |
-| Bibliography | replaced a mis-titled AISHE entry; added 3 missing sources |
-| CITATION.cff | `license` → `license-url`; version `0.1.0` → `1.0.0`; date updated; validated against schema |
-| Literature docs | added missing contrasting/limitations/alternatives sections to 5 of 6 |
-| Traceability matrix | corrected 5 fabricated test names; corrected backup/restore status; fixed typo |
+| Area                | Correction                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| Bibliography        | replaced a mis-titled AISHE entry; added 3 missing sources                                   |
+| CITATION.cff        | `license` → `license-url`; version `0.1.0` → `1.0.0`; date updated; validated against schema |
+| Literature docs     | added missing contrasting/limitations/alternatives sections to 5 of 6                        |
+| Traceability matrix | corrected 5 fabricated test names; corrected backup/restore status; fixed typo               |
 
 No code changed; no push; commits on `docs/research-foundations` only.

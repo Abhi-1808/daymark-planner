@@ -111,14 +111,30 @@ Total original entries: **45**. Unique works after removing duplicates: **38**.
 Verified in this pass (DOI/registry): A1, C1, C2, C3, C6, D1, D2, L1, B1, G1,
 G2, H1, E1.
 
-## Counts
+## Counts — how 38, 52 and 21 relate
 
-- Original unique works: **38** (45 entries − 7 duplicates).
-- Bibliography entries in `BIBLIOGRAPHY.md`: **52** (A1–A2, C1–C6, D1–D5,
-  L1, B1–B5, G1–G4, H1–H3, S1–S3, E1–E3, P1–P15, I1–I5).
-- Difference = the 4 normative standards (C6, S1–S3) plus the internal
-  project sources (I1–I5) and cross-category product roles.
+These three numbers count different things and are **not** in conflict:
 
-**Note on the count:** the larger figure is not a research-quality claim; it
-reflects (a) normative references and (b) internal project documents. The
-verified peer-reviewed set is the 8 DOIs listed above.
+| Figure | What it counts |
+| --- | --- |
+| **38** | Unique historical works, from the 45 original entries across the three source documents (R01 18 + R02 14 + R04 13) minus 7 duplicates. This is the *reconciliation result*, not a bibliography list. |
+| **52** | Rows in `BIBLIOGRAPHY.md` (A1–A2, C1–C6, D1–D5, L1, B1–B5, G1–G4, H1–H3, S1–S3, E1–E3, P1–P15, I1–I5). This is the *annotated* bibliography. |
+| **21** | Entries in `references.bib` — a *curated* machine-readable subset of the 52, not all of them. |
+
+**38 → 52.** 52 annotated rows = 38 historical works mapped + **4 normative
+standards not in the originals** (C6 OAuth RFC 6749/7636, S1 RFC 9700,
+S2 Microsoft Entra docs, S3 Google OAuth docs) + **5 internal project
+sources** (I1–I5) + **5 extra rows that are the same work under a second
+category** (e.g. Habitica is both G4 and P8). 38 + 4 + 5 + 5 = 52.
+
+**52 → 21.** `references.bib` is a curated subset: it holds the peer-reviewed
+articles, standards and book (Dunlosky, Shapiro CRDT, Ryan & Deci, Lally,
+Sailer, Sedgewick & Wayne, RFC 5545/4791/10051/6749/7636, WCAG 2.2, SQLite
+backup, Truto, Nango, AISHE, Tool Finder, Habitica, Habitica Wiki, Bennett),
+not the product pages (P1–P11) or the internal sources (I1–I5). Product and
+internal entries have no BibTeX record; the annotated list is the canonical
+record for them.
+
+**Note on the counts:** none is a research-quality claim. The verified
+peer-reviewed set is the 8 DOIs (Dunlosky, Shapiro, Ryan & Deci, Lally,
+Sailer, plus the standards/regulators) listed above.
