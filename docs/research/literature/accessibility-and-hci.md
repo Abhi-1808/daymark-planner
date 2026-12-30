@@ -43,17 +43,21 @@ users, and keep planning effort low.
 
 ## Relevance to Daymark
 
-- Daymark supports keyboard operation, focus-visible styling, a contrast-checked
-  palette and a low-distraction layout; the browser smoke exercises
-  keyboard/touch and responsive widths (390–1366 px).
-- No formal WCAG audit has been run — **incompletely verified**.
+- Daymark has `:focus-visible` styling and `prefers-reduced-motion` reductions
+  in `frontend/src/styles.css`, and a low-distraction layout.
+- The browser smoke exercises responsive widths (390–1366 px) and touch
+  hit-tests; it does **not** run a keyboard-navigation journey or a contrast
+  check. No formal WCAG audit has been run — **incompletely verified**.
 
 ## Existing implementation
 
 | Item | File | Status |
 | --- | --- | --- |
-| Keyboard operation, responsive layouts | `frontend/src/*` | Implemented; smoke-tested |
-| Focus-visible styling | `frontend/src/styles.css` | Implemented |
+| Responsive layouts (390–1366 px) | `frontend/src/*` | Implemented; smoke-tested |
+| `:focus-visible` styling | `frontend/src/styles.css` | Implemented (verified in source) |
+| `prefers-reduced-motion` reductions | `frontend/src/styles.css` | Implemented (verified in source) |
+| Keyboard-navigation journey | — | Not tested |
+| Colour-contrast audit | — | Not done |
 | Full WCAG 2.2 audit | — | Not done |
 | Screen-reader audit | — | Not done |
 

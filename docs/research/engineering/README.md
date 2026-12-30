@@ -6,14 +6,14 @@ results and newly executed runs are kept separate.
 
 ## 1. Original vs current architecture
 
-| Aspect | Daymark 1.0 / Milestone 2 | Current (`recover-connectors` → `main`) |
-| --- | --- | --- |
-| Storage | SQLite + SQLAlchemy (legacy) | SQLite, plain `sqlite3` (`backend/store.py`) |
-| API | FastAPI | FastAPI (`backend/main.py`) |
-| Sync | `Backend/sync.py`, `item_sync.py`, `scheduler.py` | `backend/providers.py` + `store` sync-state machine |
-| Providers | Per-provider modules | `providers.py` + `connectors/` (Bennett, MyCamu, Outlook) |
-| Tests | ~10 backend tests (Milestone 2) | 71 backend tests (current) |
-| Security | Plaintext `camu-session.json` | Fernet-encrypted tokens, PKCE, loopback-gated sign-in |
+| Aspect    | Daymark 1.0 / Milestone 2                         | Current (`recover-connectors` → `main`)                   |
+| --------- | ------------------------------------------------- | --------------------------------------------------------- |
+| Storage   | SQLite + SQLAlchemy (legacy)                      | SQLite, plain `sqlite3` (`backend/store.py`)              |
+| API       | FastAPI                                           | FastAPI (`backend/main.py`)                               |
+| Sync      | `Backend/sync.py`, `item_sync.py`, `scheduler.py` | `backend/providers.py` + `store` sync-state machine       |
+| Providers | Per-provider modules                              | `providers.py` + `connectors/` (Bennett, MyCamu, Outlook) |
+| Tests     | ~10 backend tests (Milestone 2)                   | 71 backend tests (current)                                |
+| Security  | Plaintext `camu-session.json`                     | Fernet-encrypted tokens, PKCE, loopback-gated sign-in     |
 
 The schemas differ; direct database replacement is not safe (see the roadmap's
 deferred migration phase).
@@ -27,16 +27,16 @@ SQLAlchemy stack. See [recovery audit](../2026-12-25-recovery-audit.md).
 
 ## 3. Regression-test crosswalk
 
-| Legacy test area | Current test file |
-| --- | --- |
-| API / workflow | `tests/test_api.py` |
-| Bennett connector | `tests/test_bennett_connector.py` |
-| Desktop connections | `tests/test_desktop_connections.py` |
-| Classic Outlook | `tests/test_outlook_desktop.py` |
-| Release safety (integrity/privacy) | `tests/test_release_safety.py` |
-| CSV export safety | `tests/test_export_safety.py` |
-| Browser workflows | `tests/browser_smoke.py` |
-| Planner logic | `tests/planner.test.mjs` |
+| Legacy test area                   | Current test file                   |
+| ---------------------------------- | ----------------------------------- |
+| API / workflow                     | `tests/test_api.py`                 |
+| Bennett connector                  | `tests/test_bennett_connector.py`   |
+| Desktop connections                | `tests/test_desktop_connections.py` |
+| Classic Outlook                    | `tests/test_outlook_desktop.py`     |
+| Release safety (integrity/privacy) | `tests/test_release_safety.py`      |
+| CSV export safety                  | `tests/test_export_safety.py`       |
+| Browser workflows                  | `tests/browser_smoke.py`            |
+| Planner logic                      | `tests/planner.test.mjs`            |
 
 Test counts are **per snapshot**: Milestone 2 evidence reported 6 API cases
 (T1–T6) and 12 decision cases; the current suite reports 71 backend tests at
@@ -78,7 +78,7 @@ summed.
 - On Windows the token-key file's protection comes from the user-profile ACL,
   not POSIX `chmod` — documented as a known limitation.
 - Loopback-only gating for browser/school sign-in; remote access requires HTTPS
-  + password.
+  - password.
 
 ## 8. Dependency auditing
 
@@ -88,12 +88,13 @@ summed.
 
 ## 9. Android CI verification and outstanding device testing
 
-- Android debug APK build requires Android SDK NDK 28.2.13676358. CI has been
-  adjusted (commit `c3df46a` "Fix CI setup for locked Python and Android SDK");
-  whether the CI job actually builds the APK with the required NDK must be
-  confirmed from the workflow run, not assumed.
-- **Physical-device testing is still outstanding** — CI cannot establish
-  real-device reliability.
+- The Android job in `.github/workflows/checks.yml` installs the pinned NDK
+  (28.2.13676358) and runs `flutter build apk --debug`.
+- **Confirmed in CI:** the "Daymark checks" run on commit `13e31cd` passed,
+  including the android job, and its log shows
+  `✓ Built build/app/outputs/flutter-apk/app-debug.apk`.
+- So the NDK/APK CI blocker is resolved. **Physical-device testing is still
+  outstanding** — CI cannot establish real-device reliability.
 
 ## 10. Historical evidence (Milestone 2 submission)
 

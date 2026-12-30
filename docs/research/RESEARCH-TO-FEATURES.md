@@ -39,7 +39,7 @@ Columns: **Finding / source → Decision → Implementation → Validation → S
 | MyCamu auto sign-in             | Provider restriction (MyCamu review)                  | Disabled                                   | `main.py` (410 routes)                                 | —                                                       | **Blocked by external dependency**                                    |
 | Independent offline Android     | Product decision (roadmap 06)                         | Pending                                    | —                                                      | —                                                       | **Deferred**                                                          |
 | Windows single-click installer  | Beta audit P1                                         | Not built                                  | —                                                      | —                                                       | **Deferred**                                                          |
-| Android debug APK               | NDK missing                                           | Pending toolchain                          | —                                                      | —                                                       | **Blocked by external dependency**                                    |
+| Android debug APK               | NDK/APK CI blocker (Beta audit P1)                    | CI installs pinned NDK, builds APK         | `.github/workflows/checks.yml` (android job)           | CI run on `13e31cd`: android job passed, log shows `✓ Built …/app-debug.apk` | **Implemented and verified in CI** (physical-device testing outstanding) |
 
 ## Key commits (examples, not exhaustive)
 

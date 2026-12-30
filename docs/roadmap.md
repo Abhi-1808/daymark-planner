@@ -47,10 +47,12 @@ mobile packaging.
 Preserve both Git histories, resolve the branch divergence safely, record
 current CI results, and protect private files.
 
-Known state to resolve: local `main` diverged from `origin/main` (local at
-`fc6ff01`, origin at the PR #5 merge `4fad390`; ahead 1, behind 24, common
-ancestor `8219810`). A backup branch
-`backup/recover-connectors-before-author-normalization` exists.
+Known state (updated 2026-12-30): `origin/main` is at the PR #7 merge
+(`3ebf5fd`); earlier the local `main` diverged at `fc6ff01` (origin at the PR #5
+merge `4fad390`, ahead 1 / behind 24, common ancestor `8219810`), and a backup
+branch `backup/recover-connectors-before-author-normalization` was preserved.
+The research documentation branch `docs/research-foundations` descends from
+`origin/main` (merge-base `d0ede5d`).
 
 **Exit criterion:** both versions recoverable.
 

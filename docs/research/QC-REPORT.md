@@ -11,22 +11,26 @@ Branch: `docs/research-foundations` · integration base: `origin/main`
 ## 1. Bibliography reconciliation
 
 Full table: [`historical-research/bibliography-reconciliation.md`](historical-research/bibliography-reconciliation.md).
+Counts are derived from the machine-readable
+[`historical-research/source-register.json`](historical-research/source-register.json)
+by [`build-source-register.py`](historical-research/build-source-register.py).
 
-- 45 original entries across the three source documents (R01 18, R02 14,
-  R04 13) → **38 unique works** after 7 duplicates.
-- **Duplicates:** Local-First PDF = Local-First (R01 #1/#2); Truto, Nango,
-  Gamified Habit Formation, Guidance for Blacksmiths appear in both R01 and
-  R02; Habitica appears in two roles.
-- **Exclusions:** none for quality; every original source is represented.
-- **Corrections made in this pass:**
-  - Fixed a mis-titled AISHE reference (an earlier draft wrongly titled it).
-  - Added 3 sources that were missing: Guidance for Blacksmiths (Habitica),
-    Tool Finder planner comparison, Bennett 2026CSAE100 instructions.
+- **45** original reference rows across the three source documents
+  (R01 18, R02 14, R04 13).
+- **5** explicitly documented duplicates (R01 #2; R02 #2, #3, #4, #9).
+- **40** non-duplicate rows map to **41** distinct annotated ids (R01 #17 maps
+  to G4/P8).
+- **11** annotated ids have no historical mapping (sources introduced beyond
+  the three documents: B1, G1, G2, C6, S1, S2, S3, I1, I2, I3, I5).
+- **52** annotated entries = 41 mapped + 11 introduced; **21** BibTeX entries
+  (a curated subset).
+- **Corrections made:** fixed a mis-titled AISHE reference; added three sources
+  that were missing (Guidance for Blacksmiths, Tool Finder, Bennett 2026CSAE100);
+  replaced an earlier incorrect "38 unique / 7 duplicates" count and a
+  "38 + 4 + 5 + 5 = 52" decomposition that the table did not support.
 - **Unverified/secondary flagged:** B2–B5, G3, H2, C4, C5, P1–P11, P13.
 - **Verified this pass (DOI/registry):** A1, C1, C2, C3, C6, D1, D2, L1, B1,
   G1, G2, H1, E1, S2, S3.
-- No references were added merely to raise the count (only 4 normative
-  standards + internal project docs beyond the originals).
 
 ## 2. CITATION.cff schema validation
 
@@ -107,13 +111,46 @@ row cites a real test function or experiment.
 - A typo (`bubble smoke`) fixed to `browser_smoke.py::protected_revocation`.
 - All commit hashes in the matrix verified with `git cat-file`.
 
+## 6. Follow-up corrections (review of commit `13e31cd`)
+
+An independent review rejected the "38 + 4 + 5 + 5 = 52" reconciliation
+because it did not match the table. Corrections made, all derived from
+tooling rather than assertion:
+
+- **Machine-readable source register:**
+  `historical-research/source-register.json` (per-source canonical id,
+  evidence class, verification status, historical locations, annotated ids,
+  BibTeX keys, duplicate rows), built by
+  `historical-research/build-source-register.py`. The annotated-id → BibTeX-key
+  mapping is an explicit data file (`bibtex-mapping.json`), not hidden in code.
+- **Counts recomputed from the register:** 45 historical rows, 5 duplicates,
+  40 non-duplicate rows → 41 distinct mapped annotated ids, 11 introduced
+  sources, 52 annotated, 21 BibTeX. The incorrect "38 unique / 7 duplicates"
+  figure is removed.
+- **Sources introduced beyond the historical documents** are listed explicitly
+  (B1, G1, G2, C6, S1, S2, S3, I1, I2, I3, I5).
+- **Evidence classes** are now one of: peer-reviewed, textbook, standard,
+  official-docs, government, product-docs, industry, internal.
+- **Android status** corrected against CI: the "Daymark checks" run on
+  `13e31cd` passed, including the android job whose log shows the debug APK
+  built (`✓ Built …/app-debug.apk`); NDK/APK CI blocker resolved, physical
+  device testing still outstanding.
+- **Accessibility claims** corrected: `:focus-visible` and
+  `prefers-reduced-motion` exist in source; the browser smoke does not run a
+  keyboard-navigation journey or contrast check, so those are now listed as
+  not tested (previously overstated).
+- **Roadmap Phase 00 state** refreshed to the current `origin/main` (`3ebf5fd`).
+
 ## Summary of corrections applied
 
 | Area                | Correction                                                                                   |
 | ------------------- | -------------------------------------------------------------------------------------------- |
-| Bibliography        | replaced a mis-titled AISHE entry; added 3 missing sources                                   |
-| CITATION.cff        | `license` → `license-url`; version `0.1.0` → `1.0.0`; date updated; validated against schema |
-| Literature docs     | added missing contrasting/limitations/alternatives sections to 5 of 6                        |
-| Traceability matrix | corrected 5 fabricated test names; corrected backup/restore status; fixed typo               |
+| Bibliography        | register-based counts; fixed AISHE title; added 3 missing sources; removed wrong 38/7 counts |
+| CITATION.cff        | `license` → `license-url`; version `0.1.0` → `1.0.0`; removed a commit-as-release date; CFF 1.2.0 valid |
+| Literature docs     | contrasting/limitations/alternatives sections; corrected accessibility claims               |
+| Traceability matrix | real test names; backup/restore coverage wording; Android CI-verified row                    |
+| Engineering doc     | Android CI verified against the CI run log                                                   |
+| Roadmap             | Phase 00 branch state refreshed                                                              |
 
-No code changed; no push; commits on `docs/research-foundations` only.
+No application code changed. Branch `docs/research-foundations` against
+`origin/main` (`3ebf5fd`); the draft PR is #8.

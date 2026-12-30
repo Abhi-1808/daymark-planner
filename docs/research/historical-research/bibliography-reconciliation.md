@@ -13,7 +13,9 @@ which were duplicates, which were excluded, and which could not be verified.
 | R02 Planner backend-architecture brief | 14         | `sources.txt` (extracted) |
 | R04 Milestone 2 report                 | 13         | report §25, pp. 27        |
 
-Total original entries: **45**. Unique works after removing duplicates: **38**.
+Total original entries: **45**. Explicitly documented duplicate rows: **5**
+(see the [Counts](#counts--derived-from-the-source-register) section, computed
+from the [source register](source-register.json)).
 
 ## Reconciliation table
 
@@ -77,23 +79,28 @@ Total original entries: **45**. Unique works after removing duplicates: **38**.
 | 12  | W3C WCAG 2.2                                | H1     | Kept                                                             |
 | 13  | SQLite Backup API                           | E1     | Kept                                                             |
 
-## Duplicates (6)
+## Duplicates (5 rows, register-derived)
 
-- Local-First Software PDF = Local-First Software (R01 #1/#2) → one entry, D1.
-- Truto, Nango, Gamified Habit Formation, Guidance for Blacksmiths appear in
-  both R01 and R02 → one entry each (C4, C5, G3, P14).
-- Habitica appears as both an open-source tracker (G4) and a product (P8); kept
-  once in each role, flagged.
+The reconciliation table marks exactly **5 duplicate rows** (rows that repeat a
+source already listed earlier):
+
+| Row | Repeats |
+| --- | --- |
+| R01 #2 | R01 #1 — Local-First Software (D1) |
+| R02 #2 | R01 #9 — Truto (C4) |
+| R02 #3 | R01 #10 — Nango (C5) |
+| R02 #4 | R01 #13 — Gamified Habit Formation (G3) |
+| R02 #9 | R01 #18 — Guidance for Blacksmiths (P14) |
+
+Separately, **R01 #17** maps to two annotated ids (G4 and P8) for one product
+(Habitica); that is one row mapping to two ids, not a duplicate row.
 
 ## Exclusions
 
 - **None excluded for quality.** Every original source is represented.
-- Sources added _beyond_ the originals are limited to **normative references
-  needed to cite the engineering decisions** that the originals referenced
-  without full bibliographic detail: OAuth RFC 6749/7636 (C6), RFC 9700 (S1),
-  Microsoft Entra docs (S2), Google OAuth docs (S3). These are standards/official
-  docs, not filler, and are clearly the _technical_ sources for implemented
-  behaviour. No papers were invented to raise the count.
+- Sources added _beyond_ the originals are listed in
+  [the counts section](#sources-introduced-beyond-the-historical-documents-11).
+  No papers were invented to raise the count.
 
 ## Unverified / secondary sources
 
@@ -111,30 +118,58 @@ Total original entries: **45**. Unique works after removing duplicates: **38**.
 Verified in this pass (DOI/registry): A1, C1, C2, C3, C6, D1, D2, L1, B1, G1,
 G2, H1, E1.
 
-## Counts — how 38, 52 and 21 relate
+## Counts — derived from the source register
 
-These three numbers count different things and are **not** in conflict:
+All numbers below are computed by
+[`build-source-register.py`](build-source-register.py) from
+[`source-register.json`](source-register.json). An earlier draft asserted a
+"38 + 4 + 5 + 5 = 52" decomposition that the table does not support; it has
+been replaced with the computed figures.
 
-| Figure | What it counts |
-| --- | --- |
-| **38** | Unique historical works, from the 45 original entries across the three source documents (R01 18 + R02 14 + R04 13) minus 7 duplicates. This is the *reconciliation result*, not a bibliography list. |
-| **52** | Rows in `BIBLIOGRAPHY.md` (A1–A2, C1–C6, D1–D5, L1, B1–B5, G1–G4, H1–H3, S1–S3, E1–E3, P1–P15, I1–I5). This is the *annotated* bibliography. |
-| **21** | Entries in `references.bib` — a *curated* machine-readable subset of the 52, not all of them. |
+| Count | Value | How it is derived |
+| --- | --- | --- |
+| Historical reference rows | **45** | R01 18 + R02 14 + R04 13 |
+| Explicitly documented duplicates | **5** | rows marked "Duplicate": R01 #2; R02 #2, #3, #4, #9 |
+| Non-duplicate historical rows | **40** | 45 − 5 |
+| Distinct mapped annotated IDs | **41** | 40 rows → 41 IDs (R01 #17 maps to two: G4 / P8) |
+| Annotated IDs without a historical mapping | **11** | see the table below |
+| Annotated bibliography entries | **52** | 41 mapped + 11 additional |
+| BibTeX entries (`references.bib`) | **21** | a curated subset of the 52 |
 
-**38 → 52.** 52 annotated rows = 38 historical works mapped + **4 normative
-standards not in the originals** (C6 OAuth RFC 6749/7636, S1 RFC 9700,
-S2 Microsoft Entra docs, S3 Google OAuth docs) + **5 internal project
-sources** (I1–I5) + **5 extra rows that are the same work under a second
-category** (e.g. Habitica is both G4 and P8). 38 + 4 + 5 + 5 = 52.
+**41 + 11 = 52.** The annotated bibliography is the historical works mapped
+plus the 11 sources introduced beyond the historical documents (below).
 
-**52 → 21.** `references.bib` is a curated subset: it holds the peer-reviewed
-articles, standards and book (Dunlosky, Shapiro CRDT, Ryan & Deci, Lally,
-Sailer, Sedgewick & Wayne, RFC 5545/4791/10051/6749/7636, WCAG 2.2, SQLite
-backup, Truto, Nango, AISHE, Tool Finder, Habitica, Habitica Wiki, Bennett),
-not the product pages (P1–P11) or the internal sources (I1–I5). Product and
-internal entries have no BibTeX record; the annotated list is the canonical
-record for them.
+**52 → 21.** `references.bib` is a curated subset of the 52 annotated entries,
+not all of them: it covers the peer-reviewed articles, standards, the
+Sedgewick book and selected reports. Product pages (P1–P11), internal sources
+(I1–I5) and several industry articles have no BibTeX record; the annotated
+list is the canonical record for those.
+
+### Sources introduced beyond the historical documents (11)
+
+These annotated entries are **not** in the source lists of the three recovered
+documents (R01/R02/R04):
+
+| ID | Source | Why it was added | Evidence class |
+| --- | --- | --- | --- |
+| B1 | Ryan & Deci (2000), Self-Determination Theory | Peer-reviewed source for the SDT design reasoning; named in the review's "important sources" but absent from the three documents' lists | Peer-reviewed (DOI verified) |
+| G1 | Lally et al. (2010), habit formation | Same — peer-reviewed habit-formation source | Peer-reviewed (DOI verified) |
+| G2 | Sailer et al. (2017), gamification | Same — peer-reviewed gamification source | Peer-reviewed (DOI verified) |
+| C6 | OAuth 2.0 RFC 6749 / PKCE RFC 7636 | Normative standard for the implemented OAuth flows | Standard |
+| S1 | OAuth 2.0 Security BCP (RFC 9700) | Normative standard for OAuth hardening | Standard |
+| S2 | Microsoft Entra docs | Official documentation for the Microsoft OAuth path | Official docs |
+| S3 | Google OAuth docs | Official documentation for the Google OAuth path | Official docs |
+| I1 | Daymark Milestone 2 Report | Internal project source | Internal |
+| I2 | Daymark 2.0 Five-Module Plan | Internal proposal | Internal |
+| I3 | Reading guide / architecture brief | Internal reading briefs | Internal |
+| I5 | Engineering audits (Dec 2026) | Internal audits in this repository | Internal |
+
+**Note:** B1, G1 and G2 were listed in the review's summary of "important
+sources from the previous bibliography", but they do not appear in the source
+lists of R01/R02/R04; their DOIs were verified independently. The other eight
+are normative standards, official documentation or internal project sources
+used to support the engineering decisions.
 
 **Note on the counts:** none is a research-quality claim. The verified
-peer-reviewed set is the 8 DOIs (Dunlosky, Shapiro, Ryan & Deci, Lally,
-Sailer, plus the standards/regulators) listed above.
+peer-reviewed set is the 6 DOIs (Dunlosky, Shapiro, Ryan & Deci, Lally,
+Sailer) plus the standards/regulators listed above.

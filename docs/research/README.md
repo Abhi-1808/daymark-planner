@@ -16,7 +16,7 @@ understand evidence classes and status rules first.
 - [Annotated bibliography](BIBLIOGRAPHY.md) · [references.bib](references.bib)
 - [Research-to-features traceability matrix](RESEARCH-TO-FEATURES.md)
 - [Research inventory (historical + audits)](historical-research/README.md)
-- [Bibliography reconciliation](historical-research/bibliography-reconciliation.md)
+- [Bibliography reconciliation](historical-research/bibliography-reconciliation.md) · [source register (JSON)](historical-research/source-register.json) · [builder](historical-research/build-source-register.py)
 - [Final QC report](QC-REPORT.md)
 
 ### Literature reviews (by domain)
