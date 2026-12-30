@@ -6,7 +6,7 @@ The maintainer is [@Abhi-1808](https://github.com/Abhi-1808). Students, engineer
 
 - Report a defect or propose an improvement through the [issue templates](https://github.com/Abhi-1808/daymark-planner/issues/new/choose).
 - Check the [release status](docs/release-status.md) and existing issues before substantial work. Discuss proposed changes with the maintainer.
-- Report suspected vulnerabilities through [security reporting](SECURITY.md). See [accessibility](ACCESSIBILITY.md) for accessibility feedback.
+- Report suspected vulnerabilities through [GitHub's private report form](https://github.com/Abhi-1808/daymark-planner/security/advisories/new) and follow the [security policy](SECURITY.md). See [accessibility](ACCESSIBILITY.md) for accessibility feedback.
 
 ## Develop locally
 

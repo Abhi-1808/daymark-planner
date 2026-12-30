@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security reporting
-    url: https://github.com/Abhi-1808/daymark-planner/blob/main/SECURITY.md
-    about: Read the private reporting procedure and current availability before sharing details.
+  - name: Report a vulnerability privately
+    url: https://github.com/Abhi-1808/daymark-planner/security/advisories/new
+    about: Submit suspected security vulnerabilities confidentially to the maintainers through GitHub.

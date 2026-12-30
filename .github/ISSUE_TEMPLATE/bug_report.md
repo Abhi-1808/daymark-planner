@@ -5,7 +5,7 @@ title: "[bug] "
 labels: bug
 ---
 
-<!-- Security vulnerabilities: follow SECURITY.md; do not include exploit details in public issues. -->
+<!-- Security vulnerabilities: use https://github.com/Abhi-1808/daymark-planner/security/advisories/new and follow SECURITY.md; do not include exploit details in public issues. -->
 
 ## Summary
 

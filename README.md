@@ -253,6 +253,8 @@ The connector validates response completeness before publication. Current attemp
 
 Read the [privacy notice](PRIVACY.md), [security policy](SECURITY.md) and [data clearing guide](docs/setup.md#clearing-data-and-device-handoff). Keep a source installation bound to loopback; for phone access, follow the [private HTTPS guide](docs/setup.md#private-phone-access).
 
+**Security concerns:** [Report a suspected vulnerability privately](https://github.com/Abhi-1808/daymark-planner/security/advisories/new) through GitHub. Keep vulnerability details and student data out of public issues.
+
 ## Roadmap
 
 <picture>

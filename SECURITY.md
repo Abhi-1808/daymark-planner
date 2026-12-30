@@ -6,9 +6,11 @@ Daymark is a single-user planner in active development. The default deployment i
 
 Please report suspected vulnerabilities privately. Do not open a public issue containing exploit steps, credentials, private calendar links, schedules or identifying information.
 
-**Reporting availability (verified 2026-12-30)** — GitHub private vulnerability reporting is currently disabled. The maintainer must enable it in repository **Settings → Advanced Security → Private vulnerability reporting** before the [private advisory form](https://github.com/Abhi-1808/daymark-planner/security/advisories/new) is usable for external reporters. Verify it from a non-maintainer account after enabling it. See the [GitHub configuration instructions](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository).
+**[Report a vulnerability privately](https://github.com/Abhi-1808/daymark-planner/security/advisories/new)** — GitHub private vulnerability reporting is enabled (verified 2026-12-30 through the repository API and public Advisories page).
 
-Until then, contact [@Abhi-1808](https://github.com/Abhi-1808) using a private channel they publish, or request a secure contact method without sharing vulnerability details. A dedicated reporting address has yet to be confirmed. Please do not send real workspace data. For a report, include:
+Sign in to GitHub, open the private report form and follow the [private reporting instructions](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately). GitHub sends the report privately to the repository maintainers. Use the advisory's private discussion to coordinate verification, fixes and disclosure.
+
+If the report form is unavailable, request a secure contact method from [@Abhi-1808](https://github.com/Abhi-1808) without sharing details publicly. A dedicated fallback address has yet to be confirmed. Please do not send real workspace data. For a report, include:
 
 - Affected commit, build, deployment type and operating system.
 - Minimal reproduction using fictional records and test-only accounts.

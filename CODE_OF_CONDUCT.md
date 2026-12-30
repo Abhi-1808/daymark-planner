@@ -13,9 +13,11 @@ Harassment, discrimination, threats, sexualized or demeaning remarks, doxxing, s
 
 ## Scope and reporting
 
-This policy applies to project issues, pull requests, discussions, reviews and interactions when representing Daymark. Report concerns confidentially to the maintainer, [@Abhi-1808](https://github.com/Abhi-1808), through a private contact method they publish. A dedicated confidential contact is pending maintainer confirmation. Until it is available, use a neutral request for private contact without identifying anyone or describing the incident. Avoid public disclosure of sensitive reports.
+This policy applies to project issues, pull requests, discussions, reviews and interactions when representing Daymark. For behavior or content that violates GitHub's rules, use [GitHub Support's abuse reporting process](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam), including incidents involving the maintainer.
 
-For incidents involving a maintainer or platform abuse, use [GitHub's reporting tools](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies). Security vulnerabilities belong in the [security reporting process](SECURITY.md).
+For other project conduct concerns, contact the maintainer, [@Abhi-1808](https://github.com/Abhi-1808), through a private contact method they publish. A dedicated project conduct contact is pending maintainer confirmation. Until it is available, request a private contact method without identifying anyone or describing the incident. Avoid public disclosure of sensitive reports.
+
+For technical security vulnerabilities, use the [private security reporting process](SECURITY.md).
 
 ## Enforcement
 
