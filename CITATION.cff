@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you use or reference Daymark, cite it as below."
+title: "Daymark: a local-first student planner"
+type: software
+authors:
+  - family-names: "Arya"
+    given-names: "Abhishek Kumar"
+    affiliation: "Bennett University"
+license: LicenseRef-Proprietary
+repository-code: "https://github.com/Abhi-1808/daymark-planner"
+version: "0.1.0"
+date-released: "2026-12-29"
+abstract: >-
+  Daymark is a local-first student planner that brings a timetable, assignments,
+  exams and study time into one workspace and turns them into a reviewable study
+  plan. FastAPI and SQLite run on the device; the React interface is shared with
+  a Flutter Android companion. The repository includes the research literature,
+  design research and engineering audits behind its design.
+keywords:
+  - student planner
+  - local-first
+  - calendar
+  - iCalendar
+  - scheduling
+  - research
+references:
+  - type: article
+    authors:
+      - family-names: "Dunlosky"
+        given-names: "John"
+    title: "Improving Students' Learning With Effective Learning Techniques"
+    journal: "Psychological Science in the Public Interest"
+    year: 2013
+    doi: "10.1177/1529100612453266"
+  - type: article
+    authors:
+      - family-names: "Kleppmann"
+        given-names: "Martin"
+    title: "Local-First Software: You Own Your Data, in spite of the Cloud"
+    year: 2019
+    url: "https://www.inkandswitch.com/local-first/"
