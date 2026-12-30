@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security report
+  - name: Report a vulnerability privately
     url: https://github.com/Abhi-1808/daymark-planner/security/advisories/new
-    about: Report a suspected security vulnerability privately rather than in a public issue.
+    about: Submit suspected security vulnerabilities confidentially to the maintainers through GitHub.

@@ -20,6 +20,7 @@ labels: enhancement
 - [ ] Desktop / Windows install
 - [ ] Mobile / Android
 - [ ] Docs / developer experience
+- [ ] Accessibility
 
 ## Alternatives considered
 

@@ -1,112 +1,153 @@
-<p align="center">
-  <img src="frontend/public/daymark.svg" alt="Daymark calendar icon" width="88">
-</p>
+<h1 align="center"><img src="docs/media/hero.svg" alt="Daymark — Make room for what matters today." width="100%"></h1>
 
-<h1 align="center">Daymark</h1>
-
-<p align="center">
-  <strong>Make room for what matters today.</strong><br>
-  A student planner for classes, assignments, exams, and study time.
-</p>
+<p align="center"><strong>A personal academic planner for classes, assignments, exams and study time.</strong><br>
+Run Daymark on your own computer. Bring in the schedules you are authorized to use and plan around them.</p>
 
 <p align="center">
-  <a href="https://github.com/Abhi-1808/daymark-planner/actions/workflows/checks.yml">
-    <img src="https://github.com/Abhi-1808/daymark-planner/actions/workflows/checks.yml/badge.svg?branch=main" alt="Daymark checks">
-  </a>
-  <a href="https://github.com/Abhi-1808/daymark-planner/issues">
-    <img src="https://img.shields.io/github/issues/Abhi-1808/daymark-planner" alt="Open issues">
-  </a>
+  <a href="https://github.com/Abhi-1808/daymark-planner/actions/workflows/checks.yml"><img src="https://github.com/Abhi-1808/daymark-planner/actions/workflows/checks.yml/badge.svg?branch=main" alt="Main branch CI checks"></a>
+  <a href="docs/release-status.md"><img src="https://img.shields.io/badge/status-in%20development-234fce?style=flat" alt="Status: in development"></a>
+  <a href="COPYRIGHT.md"><img src="https://img.shields.io/badge/copyright-reserved-475569?style=flat" alt="Copyright reserved"></a>
 </p>
 
-Daymark brings the moving parts of student life into one place. See what's
-coming up, keep track of what needs doing, and find study time that fits around
-your classes.
+<p align="center">
+  <a href="#try-daymark"><strong>Try Daymark</strong></a> ·
+  <a href="#explore-the-workspace">Explore</a> ·
+  <a href="#research-and-engineering-foundations">Research</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-> **In plain English:** Daymark is a planner you run for yourself. It is not a
-> school, a calendar provider, or a hosted website. You bring in your schedule
-> from a supported account or an authorized calendar file.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/today-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/today-light.webp">
+  <img src="docs/media/today-light.webp" alt="Daymark Today dashboard displaying fictional classes, a free-time estimate, tasks and upcoming events." width="100%">
+</picture>
 
-## What can I do with it?
+<p align="center"><sub>Today workspace · <a href="docs/media/today-light.webp">Light</a> / <a href="docs/media/today-dark.webp">Dark</a> · All application media uses fictional demonstration records.</sub></p>
 
-| If you need to... | Daymark helps you... |
+## Why Daymark?
+
+A student's timetable, assignment deadlines, exam dates and personal commitments often live in different places. Knowing what is due is only part of the problem. Students also need to see when they can realistically work on it.
+
+Daymark brings authorized calendar information and personal tasks into a single workspace, then helps students identify free time, review conflicts and schedule study blocks. Students retain control over the plans they confirm.
+
+**Research-informed engineering.** Explore the project’s [research foundations](#research-and-engineering-foundations) and the code and tests behind its planning and synchronization decisions.
+
+> **Project status:** Daymark is in active development. Source installation is available. There is no public hosted demo, one-click Windows installer or Play Store release. Integration and platform verification gates are tracked in the [release status](docs/release-status.md).
+
+## Contents
+
+- [Explore the workspace](#explore-the-workspace)
+- [Research and engineering foundations](#research-and-engineering-foundations)
+- [Try Daymark](#try-daymark)
+- [Bring in your timetable](#bring-in-your-timetable)
+- [Architecture](#architecture)
+- [Privacy and security](#privacy-and-security)
+- [Roadmap](#roadmap)
+- [Contribute and explore documentation](#contribute-and-explore-documentation)
+
+## Explore the workspace
+
+### See your week at a glance
+
+Month, week and day views show classes, personal commitments and deadlines together. Filter by type or source and inspect events from the calendar.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/calendar-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/calendar-light.webp">
+  <img src="docs/media/calendar-light.webp" alt="Daymark weekly calendar with fictional classes and color-coded deadlines." width="100%">
+</picture>
+
+<p align="center"><sub>Week view · <a href="docs/media/calendar-light.webp">Light</a> / <a href="docs/media/calendar-dark.webp">Dark</a></sub></p>
+
+### From deadlines to focused work
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Assignments &amp; tasks</strong><br>
+      <a href="docs/media/assignments-light.webp"><img src="docs/media/assignments-light.webp" alt="Tasks view with sample database and graph assignments, priority and completion filters."></a>
+      Track deadlines, priorities and completion. Filter by subject and status.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Study planner</strong><br>
+      <a href="docs/media/study-light.webp"><img src="docs/media/study-light.webp" alt="Study view with available time, seven-day workload, selected tasks and timetable checks."></a>
+      Identify free slots around busy events and preview study blocks before adding them.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Exam preparation</strong><br>
+      <a href="docs/media/exam-light.webp"><img src="docs/media/exam-light.webp" alt="Exam preparation form for fictional database midterm with revision topics and estimated minutes."></a>
+      Select an exam or date, estimate topic durations and review revision sessions.
+    </td>
+    <td valign="top">
+      <strong>Attendance</strong><br>
+      <a href="docs/media/attendance-dark.webp"><img src="docs/media/attendance-dark.webp" alt="Dark attendance tracker with fictional Data Structures check-ins and a target."></a>
+      Log attendance and compare recorded check-ins with a personal target.
+    </td>
+  </tr>
+</table>
+
+**Quick Add** turns an entry such as `Review SQL tomorrow at 4 pm for 45m p1` into a draft to review. Search events, tasks and subjects with Ctrl+K / Command+K.
+
+<details>
+<summary><strong>Watch a study planning workflow (8 seconds)</strong></summary>
+
+Select a planning date and a task, preview generated time blocks, then confirm. Daymark adds the accepted blocks to the local calendar.
+
+<img src="docs/media/study-workflow.gif" alt="Recorded workflow showing task selection, study plan preview, confirmation and the calendar." width="100%">
+
+</details>
+
+<details>
+<summary><strong>Watch an exam preparation workflow (6 seconds)</strong></summary>
+
+Choose an examination and enter topics with time estimates. Preview the suggested revision sessions before confirming.
+
+<img src="docs/media/exam-workflow.gif" alt="Recorded workflow showing exam selection, topic entry, revision preview and confirmation." width="100%">
+
+</details>
+
+### Plan from a smaller screen
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/media/mobile-light.webp" alt="Responsive web Today dashboard in light mode at a mobile viewport." width="220"><br><sub>Mobile web · Light</sub></td>
+    <td align="center" width="33%"><img src="docs/media/mobile-dark.webp" alt="Responsive web Today dashboard in dark mode at a mobile viewport." width="220"><br><sub>Mobile web · Dark</sub></td>
+    <td align="center" width="33%"><img src="docs/media/android-connection.webp" alt="Android emulator showing the Daymark companion connection screen with an empty server address." width="220"><br><sub>Android emulator · Connection</sub></td>
+  </tr>
+</table>
+
+Daymark's responsive web interface is available on phones via a privately accessible HTTPS host. The development-stage Android companion uses Flutter and an embedded WebView to open that same workspace. The connection screen above was captured from the main-branch CI debug APK on an Android emulator. A live WebView connection and physical-device test remain pending; there is no Play Store release. See the [Android guide](mobile/README.md) and [private phone access](docs/setup.md#private-phone-access).
+
+## Research and engineering foundations
+
+The [Daymark research hub](docs/research/README.md) brings together foundational literature, product research, the Daymark 2.0 blueprint, the Milestone 2 engineering report and the 2026 engineering audits. It traces findings to engineering decisions, implementation and validation, with explicit evidence classes and implementation statuses.
+
+| Explore the research | Evidence and reproducibility |
 | --- | --- |
-| Work out what is next | See today's classes, tasks, and free time together. |
-| Keep your timetable understandable | Switch between month, week, and day views; filter by source or type. |
-| Remember an assignment | Add a task, set its deadline and priority, and mark it done. |
-| Find time to focus | Preview study blocks around your calendar before adding them. |
-| Prepare for an exam | Make a revision plan from the exam date, topics, and time estimates. |
-| Keep an eye on attendance | Record class check-ins and compare attendance with your target. |
-| Find something quickly | Search events, tasks, and subjects from one place. |
+| [Research methodology](docs/research/RESEARCH-METHODOLOGY.md) · [Literature reviews by domain](docs/research/README.md#literature-reviews-by-domain) | [Research-to-features matrix](docs/research/RESEARCH-TO-FEATURES.md) |
+| [Annotated bibliography](docs/research/BIBLIOGRAPHY.md) · [BibTeX references](docs/research/references.bib) | [Historical inventory](docs/research/historical-research/README.md) · [Source register](docs/research/historical-research/source-register.json) |
+| [Engineering research](docs/research/engineering/README.md) · [Product research](docs/research/README.md#product-research) | [Evaluation framework](docs/research/experiments/evaluation-framework.md) · [Quality control report](docs/research/QC-REPORT.md) |
 
-Quick Add can understand a note like `Review SQL tomorrow at 4 pm for 45m p1`
-(`45m` means 45 minutes; `p1` means priority 1). It creates a draft for you to
-review before saving.
+### Research in the implementation
 
-## How it fits together
-
-Bring in the schedule and deadlines you are allowed to use. Daymark puts them
-beside your own tasks, then helps you decide what to do next.
-
-```mermaid
-flowchart LR
-    A[Classes and calendar] --> D[Daymark]
-    B[Assignments and exams] --> D
-    C[Your tasks] --> D
-    D --> E[See the day ahead]
-    E --> F[Choose a next step]
-    F --> G[Preview time to study]
-```
-
-For example, if you have a lecture in the morning and an assignment due soon,
-Today shows both. Study can suggest open time later in the day; you can review
-the suggestion before it becomes part of your calendar.
-
-## Bringing in your timetable
-
-Choose a source you have permission to access. Daymark imports calendar
-information; it does not change the original events in your school's or
-personal calendar.
-
-| Source | What to expect |
+| Research question | Current engineering evidence |
 | --- | --- |
-| **Calendar or spreadsheet file** | Import an authorized ICS calendar file or CSV spreadsheet. Review what will be added or removed before confirming. |
-| **Bennett learning portal (LMS)** | Sign in to Bennett's calendar export page from the local desktop app to create and refresh a calendar subscription. An ICS calendar file or link can also be used. |
-| **Google Calendar and Tasks** | Connect a Google account after the Daymark maintainer has set up Google's one-time app registration. |
-| **Microsoft Outlook and To Do** | Connect a Microsoft account after the Daymark maintainer has set up Microsoft's one-time app registration. Some school accounts may need administrator approval. |
-| **Classic Outlook for Windows** | Import the selected local Outlook calendar and Tasks folder while Classic Outlook is open. |
-| **MyCamu** | Direct automatic MyCamu sign-in is disabled. Use an authorized ICS/CSV import, or a school calendar shared through Outlook if your institution provides one. A complete Outlook timetable has not been verified. |
+| How can a planner find usable study time? | [Planning functions](frontend/src/planner.js) calculate free intervals, account for travel buffers, prioritize tasks and spread exam topics. [Planner tests](tests/planner.test.mjs) verify representative cases. |
+| How can imports preserve a trustworthy schedule? | [Provider orchestration](backend/providers.py) and [atomic snapshots](backend/store.py) preserve prior records on failed refreshes. [Release-safety tests](tests/test_release_safety.py) exercise stale attempts and import review. |
+| How can sensitive academic information stay under user control? | [Local storage and authentication](docs/architecture.md#security-model), encrypted connection tokens and [protected-workspace cache behavior](frontend/src/api.js). |
+| How can findings become better product decisions? | [Release status and verification gates](docs/release-status.md) distinguish implemented work from live-account and device checks. |
 
-The Google and Microsoft setup is done once by the person publishing Daymark.
-If you download the project code to run it yourself, those sign-in options will
-not work until that setup has been done. Students should not have to supply
-developer keys or secrets. The [setup guide](docs/setup.md) explains the
-available options and their limitations.
+The traceability matrix distinguishes verified behavior, incomplete verification and proposed work. CRDTs, an independent offline Android app and reward loops remain proposals or deferred work. Learning, grade and accessibility outcomes require appropriate evaluation.
 
-## Your data and privacy
-
-- **No Daymark cloud account:** a local installation stores its workspace on
-  your computer. If you choose to run Daymark on a server, that server is yours
-  to operate.
-- **Your workspace is separate:** Daymark stores your schedule, tasks, and
-  preferences in a database on the machine running it.
-- **Connections are protected:** saved sign-in tokens are encrypted on the
-  machine running Daymark. Keep the database, encryption key, `.env` file,
-  private calendar links, and timetable exports out of public posts.
-- **Offline has limits:** an unprotected local workspace may be viewed offline
-  after it has loaded. Protected workspaces need an authenticated connection,
-  and editing or syncing always requires the Daymark server.
-
-For a shared computer or device handoff, follow the [data clearing guide](docs/setup.md#clearing-data-and-device-handoff).
+**Citing Daymark** — Use the repository's [citation metadata](CITATION.cff) for academic references and the [bibliography](docs/research/BIBLIOGRAPHY.md) to trace underlying sources.
 
 ## Try Daymark
 
-There is **no public hosted demo or one-click Windows installer yet**. For now,
-you run Daymark on your own computer. After it opens, choose **Load sample
-data** to explore the calendar and planner without connecting a real account.
-The sample records are fictional and can be removed in Settings.
-
-The source install needs Git, Python 3.11 or newer, and Node.js 22.12 or newer
-with npm. On Windows, open PowerShell; on macOS or Linux, open a terminal.
+Daymark runs locally from source with Git, **Python 3.11+** and **Node.js 22.12+** with npm. Choose **Load sample data** after opening Calendar to explore fictional classes, tasks and exams without connecting an account. Sample records can be removed in Settings.
 
 <details>
 <summary><strong>Show the local install steps</strong></summary>
@@ -150,73 +191,97 @@ expose the server to the public internet.
 
 </details>
 
-## What about Android?
+For development and test commands, see the [testing guide](docs/testing.md).
 
-Daymark has an Android client that connects to a Daymark server you run. It is
-still in development: there is no Play Store release, and a real-device test is
-still needed. The [Android guide](mobile/README.md) explains how to build and
-connect it. CI can produce a debug APK, but that is for testing rather than a
-finished consumer release.
+## Bring in your timetable
 
-## Where the project stands
+Use a source you have permission to access. Daymark imports information without changing the original provider events.
 
-Daymark is in active development. The main planner, imports, and automated
-checks are in place, but a few things are not ready to promise as finished
-features:
+| Source | Availability and limitations |
+| --- | --- |
+| **ICS / CSV** | Implemented. Import an authorized calendar or spreadsheet file and review merge/replace changes before confirmation. |
+| **Bennett LMS** | Implemented. Local desktop sign-in can generate and refresh a calendar subscription; an authorized ICS file or link also works. Current-account verification remains a release gate. |
+| **Google Calendar and Tasks** | Implemented. Requires publisher-owned app registration and account consent. Live verification remains a release gate. |
+| **Microsoft Outlook and To Do** | Implemented. Requires publisher-owned app registration; some school accounts may require administrator consent. Live verification remains a release gate. |
+| **Classic Outlook for Windows** | Implemented. Reads a selected local calendar and Tasks folder with Classic Outlook open. New Outlook is unsupported for this path; live verification remains a release gate. |
+| **MyCamu** | Automatic sign-in and refresh **disabled**. Use authorized ICS/CSV exports or a school calendar if provided through Outlook. Completeness of an Outlook timetable remains unverified. |
 
-- There is no one-click Windows installer yet.
-- Direct automatic MyCamu sign-in is disabled until an approved integration
-  exists.
-- Live sign-in and refresh still need verification for some provider and
-  school-account setups.
-- Android needs a physical-device check before it is ready for general use.
+Google and Microsoft one-time setup belongs to the person publishing Daymark. Source installations need that setup before sign-in is available; students should not have to supply developer keys or secrets. See the [account-connection guide](docs/setup.md) for details.
 
-See the [beta release tracker](docs/release-status.md) for what is complete and
-what remains.
+## Architecture
 
-## Want to help?
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/architecture.svg">
+  <img src="docs/media/architecture.svg" alt="System architecture: browser and Flutter WebView connect to a FastAPI host which stores the SQLite workspace and reads authorized source data." width="100%">
+</picture>
 
-Daymark is a public project. You can [report a bug or suggest an idea](https://github.com/Abhi-1808/daymark-planner/issues),
-comment on an existing issue, or propose a change through a pull request.
-Contributors do not get direct write access by default; changes are reviewed
-before they are merged. Start with the [contributor guide](CONTRIBUTING.md).
+<p align="center">
+  <img src="https://img.shields.io/badge/React-202b48?style=flat&amp;logo=react&amp;logoColor=61DAFB" alt="React">
+  <img src="https://img.shields.io/badge/FastAPI-202b48?style=flat&amp;logo=fastapi&amp;logoColor=4fc6b7" alt="FastAPI">
+  <img src="https://img.shields.io/badge/SQLite-202b48?style=flat&amp;logo=sqlite&amp;logoColor=ffffff" alt="SQLite">
+  <img src="https://img.shields.io/badge/Flutter-202b48?style=flat&amp;logo=flutter&amp;logoColor=54c5f8" alt="Flutter">
+</p>
 
-Please do not include passwords, login codes, token files, private calendar
-links, local databases, or personal schedules in issues or pull requests. Use
-GitHub's private security reporting for suspected security problems.
+The browser and Android companion use a single-user FastAPI server. It serves the React interface and API from one origin and stores the workspace in SQLite. Source connectors read authorized records into the host. Remote access requires HTTPS and a workspace password.
 
-## Research and engineering foundations
+<details>
+<summary><strong>How calendar refresh preserves the previous schedule</strong></summary>
 
-Daymark's design is informed by a wider body of research than this README can
-cover. The [research hub](docs/research/README.md) connects the foundational
-literature, product analysis, the Daymark 2.0 blueprint, the Milestone 2
-engineering report and the 2026 engineering audits to the code, and separates
-implemented features from proposals and open questions.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/sync-flow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/sync-flow.svg">
+  <img src="docs/media/sync-flow.svg" alt="A provider snapshot is fetched and validated; a current sync attempt publishes atomically, advances the revision and triggers a UI fetch. A failed or stale attempt retains the previous snapshot." width="100%">
+</picture>
 
-- [Research methodology](docs/research/RESEARCH-METHODOLOGY.md) — evidence
-  classes, status vocabulary and reproducibility rules
-- [Literature reviews](docs/research/README.md#literature-reviews-by-domain) —
-  scheduling, calendar protocols, local-first, learning science, behavioural
-  science, HCI/accessibility
-- [Research-to-features matrix](docs/research/RESEARCH-TO-FEATURES.md) —
-  finding → decision → code → validation
-- [Annotated bibliography](docs/research/BIBLIOGRAPHY.md) and
-  [references.bib](docs/research/references.bib)
-- [Engineering research](docs/research/engineering/README.md) and
-  [evaluation framework](docs/research/experiments/evaluation-framework.md)
+The connector validates response completeness before publication. Current attempt ownership prevents stale attempts from overwriting newer snapshots. Records, token updates and status publish together; the UI polls a revision token before requesting the updated workspace. A failed refresh preserves the prior schedule.
 
-Anything described as a proposal (for example CRDTs, an independent local
-Android app, or reward loops) is **not** implemented; the matrix says so.
+- [Architecture overview](docs/architecture.md) — components, data model, sync and route map
+- [Implementation](backend/store.py) — atomic snapshot and revision handling
+- [Provider tests](tests/test_release_safety.py) — representative failure and concurrency cases
+- [MyCamu integration decision](docs/adr/0001-mycamu-timetable-sync.md)
+- [Calendar design research](docs/calendar-sync-architecture.md) · [Backend architecture survey](docs/backend-architecture-research.md)
 
-## Explore more
+</details>
 
-- [Setup and account-connection guide](docs/setup.md)
-- [Testing guide](docs/testing.md)
-- [Architecture overview](docs/architecture.md)
-- [Design research](docs/calendar-sync-architecture.md)
-- [Backend architecture survey](docs/backend-architecture-research.md)
-- [Research and audit history](docs/research/README.md)
-- [Annotated bibliography](docs/research/BIBLIOGRAPHY.md)
-- [Android guide](mobile/README.md)
-- [Beta release status](docs/release-status.md)
-- [Changelog](CHANGELOG.md)
+## Privacy and security
+
+- **Single local workspace.** There is no Daymark cloud account or hosted service. A self-hosted server is yours to operate.
+- **Host-side connection protection.** Saved tokens and subscription links are encrypted. The database, key, private configuration, exports and calendar links must be kept private.
+- **Limited offline viewing.** An unprotected workspace may be viewed offline after loading. Password-protected workspaces require an authenticated connection. Editing and syncing require the server.
+- **Data controls.** Clear workspace performs logical deletion. Revoke permissions at providers separately, and clear cached data and retained backups when handing off a device.
+
+Read the [privacy notice](PRIVACY.md), [security policy](SECURITY.md) and [data clearing guide](docs/setup.md#clearing-data-and-device-handoff). Keep a source installation bound to loopback; for phone access, follow the [private HTTPS guide](docs/setup.md#private-phone-access).
+
+**Security concerns:** [Report a suspected vulnerability privately](https://github.com/Abhi-1808/daymark-planner/security/advisories/new) through GitHub. Keep vulnerability details and student data out of public issues.
+
+## Roadmap
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/roadmap-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/roadmap.svg">
+  <img src="docs/media/roadmap.svg" alt="Roadmap with implemented planner foundations, current verification gates for integrations and platforms, and conditional future work." width="100%">
+</picture>
+
+| Implemented | Current verification and release decisions | Future / conditional |
+| --- | --- | --- |
+| Planning, assignments, exams and attendance; file import review; local workspace; sync safety and themes. | [Provider verification](https://github.com/Abhi-1808/daymark-planner/issues/1), [Android device check](https://github.com/Abhi-1808/daymark-planner/issues/2), [Windows packaging](https://github.com/Abhi-1808/daymark-planner/issues/4), accessibility assessment and backup/restore test coverage. | [Supported MyCamu pathway](https://github.com/Abhi-1808/daymark-planner/issues/3), if approved, and distribution or evaluation work after verification. |
+
+The roadmap is a direction of work with no delivery dates. The [beta release tracker](docs/release-status.md) is the source of truth for readiness and open blockers. The approved [recovery investigation roadmap](docs/roadmap.md) describes phased investigations and their exit criteria.
+
+## Contribute and explore documentation
+
+Daymark welcomes feedback from students, engineers and researchers. Use the [issue templates](https://github.com/Abhi-1808/daymark-planner/issues/new/choose) or a reviewed pull request. Keep contributions focused, evidence-based and free of real student records.
+
+| Start here | Project standards |
+| --- | --- |
+| [Setup and account connections](docs/setup.md) | [Contributing](CONTRIBUTING.md) |
+| [Testing](docs/testing.md) | [Code of conduct](CODE_OF_CONDUCT.md) |
+| [Architecture](docs/architecture.md) | [Governance](GOVERNANCE.md) |
+| [Research hub](docs/research/README.md) · [Citation](CITATION.cff) | [Privacy](PRIVACY.md) · [Security](SECURITY.md) |
+| [Android development](mobile/README.md) | [Accessibility](ACCESSIBILITY.md) |
+| [Release status](docs/release-status.md) · [Changelog](CHANGELOG.md) | [Media provenance](docs/media/README.md) |
+
+Original Daymark material is published for review and collaboration with all rights reserved. See [Copyright and permissions](COPYRIGHT.md).
+
+<p align="center"><img src="frontend/public/daymark.svg" alt="" width="42"></p>
