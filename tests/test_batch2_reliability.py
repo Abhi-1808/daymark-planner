@@ -710,6 +710,8 @@ class Batch2ReliabilityTests(unittest.TestCase):
                 {"id": "utc-mid", "title": "UTC midnight", "due": "2027-01-09T00:00:00.000Z"},
                 {"id": "ist-late", "title": "IST late", "due": "2027-01-09T23:30:00+05:30"},
                 {"id": "pst-early", "title": "PST early", "due": "2027-01-09T01:00:00-08:00"},
+                {"id": "max-pos-offset", "title": "Max +23:59", "due": "2027-01-09T12:00:00+23:59"},
+                {"id": "max-neg-offset", "title": "Max -23:59", "due": "2027-01-09T12:00:00-23:59"},
                 {"id": "assigned", "title": "Assigned due", "due": "2027-01-12T00:00:00.000Z", "assignmentInfo": {"surfaceType": "SPACE"}},
             ]
 
@@ -736,6 +738,8 @@ class Batch2ReliabilityTests(unittest.TestCase):
                     "UTC midnight": "2027-01-09",
                     "IST late": "2027-01-09",
                     "PST early": "2027-01-09",
+                    "Max +23:59": "2027-01-09",
+                    "Max -23:59": "2027-01-09",
                     "Assigned due": "2027-01-12",
                 })
 
@@ -748,6 +752,11 @@ class Batch2ReliabilityTests(unittest.TestCase):
             "2027-01-02t09:00:00z",         # lowercase separators
             "2027-01-02 09:00:00Z",         # space separator
             "2027-01-02T09:00:00+05",       # incomplete offset
+            "2027-01-02T09:00:00+05:60",    # invalid offset minutes
+            "2027-01-02T09:00:00+00:99",    # invalid offset minutes
+            "2027-01-02T09:00:00-01:75",    # invalid negative offset minutes
+            "2027-01-02T09:00:00+24:00",    # invalid offset hour boundary
+            "2027-01-02T09:00:00-24:00",    # invalid negative offset hour boundary
             "2027-01-02T09:00:00+25:00",    # out-of-range offset
             "2027-01-02Tbad",               # malformed time
             "2027-02-29",                   # invalid non-leap day
