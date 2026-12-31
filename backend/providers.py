@@ -621,13 +621,16 @@ class Providers:
                     provider, encrypted, updated, {}, None, needs_sign_in_error,
                     state="needs_sign_in", attempt=attempt,
                 )
+                restored = committed is not None
             else:
                 committed = self.store.finish_sync(
                     provider, encrypted, updated, {}, None, connection["error"], attempt=attempt,
                 )
-                if committed is not None:
-                    self.store.restore_sync_state(provider, prior, attempt=attempt)
-            if committed is None:
+                restored = (
+                    committed is not None
+                    and self.store.restore_sync_state(provider, prior, attempt=attempt)
+                )
+            if committed is None or not restored:
                 raise ProviderError("The Outlook connection changed. Try again.")
             if error_to_raise is not None:
                 raise error_to_raise

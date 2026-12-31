@@ -260,6 +260,14 @@ class MicrosoftMailReliabilityTests(unittest.TestCase):
         self.assertIsNone(self.store.connection("microsoft"))
         self.assertNotIn("microsoft", self.store.sync_states())
 
+    def test_mail_restore_sync_state_false_raises_connection_changed(self):
+        self._connect_graph()
+        self.providers.transport = httpx.MockTransport(lambda _req: httpx.Response(200, json={"value": []}))
+        with patch.object(self.store, "restore_sync_state", return_value=False) as restore_spy:
+            with self.assertRaisesRegex(ProviderError, "connection changed"):
+                self.providers.microsoft_mail()
+        self.assertEqual(restore_spy.call_count, 1)
+
     def test_mail_503_restores_prior_sync_state_and_never_sticks_running(self):
         self._connect_graph()
         prior_sync = self.store.sync_states()["microsoft"]
