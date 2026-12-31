@@ -12,12 +12,17 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from backend.demo import demo_records
 
 
 def free_port():
@@ -251,9 +256,7 @@ def protected_login(browser, url, password, width, height):
         skip.click()
     expect(calendar).to_be_visible()
     page.get_by_role("button", name="day", exact=True).click()
-    if page.get_by_role("button", name="Load sample data").count():
-        page.get_by_role("button", name="Load sample data").click()
-    expect(page.locator(".timed-item").filter(has_text="Database Systems Lab")).to_be_visible()
+    show_demo_day(page)
     page.get_by_role("button", name="month", exact=True).click()
     expect(page).to_have_url(url + "/#calendar")
     snapshot_absent = """async () => new Promise((resolve, reject) => {
@@ -758,6 +761,127 @@ def a11y_responsive_settings(browser, url):
         ctx.close()
 
 
+def show_demo_day(page, zone="Asia/Kolkata"):
+    """Ensure the day view aligns with the server-seeded demo day only across an exact +1 day rollover.
+
+    Never navigates to mask an unrelated rendering or date-calculation defect:
+    - If seeded_day == visible_day: zero navigation (asserts immediately).
+    - If seeded_day == visible_day + 1 day: steps forward exactly once to seeded_day.
+    - Any other mismatch fails loudly without navigating.
+    Returns True if a +1 day rollover step occurred, False otherwise.
+    """
+    captured = {}
+
+    def on_workspace(response):
+        if response.url.endswith("/api/workspace") and response.status == 200:
+            try:
+                data = response.json()
+                for rec in data.get("records", []):
+                    if rec.get("title") == "Database Systems Lab" and rec.get("start"):
+                        dt = datetime.fromisoformat(rec["start"].replace("Z", "+00:00"))
+                        captured["seeded_day"] = dt.astimezone(ZoneInfo(zone)).date()
+                        break
+            except (ValueError, KeyError, TypeError):
+                pass
+
+    page.on("response", on_workspace)
+    try:
+        sample = page.get_by_role("button", name="Load sample data")
+        if sample.count():
+            with page.expect_response(lambda r: r.url.endswith("/api/workspace") and r.status == 200):
+                sample.click()
+            expect(sample).to_have_count(0)
+        elif "seeded_day" not in captured:
+            data = page.evaluate("async () => (await fetch('/api/workspace')).json()")
+            for rec in data.get("records", []):
+                if rec.get("title") == "Database Systems Lab" and rec.get("start"):
+                    dt = datetime.fromisoformat(rec["start"].replace("Z", "+00:00"))
+                    captured["seeded_day"] = dt.astimezone(ZoneInfo(zone)).date()
+                    break
+    finally:
+        page.remove_listener("response", on_workspace)
+
+    heading = page.locator(".calendar-navigation h2")
+    visible_text = heading.inner_text().strip()
+    visible_day = datetime.strptime(visible_text, "%A, %d %B %Y").date()
+    seeded_day = captured.get("seeded_day")
+    assert seeded_day is not None, "Seeded 'Database Systems Lab' event date not found in /api/workspace"
+
+    navigated = False
+    if seeded_day == visible_day + timedelta(days=1):
+        # Exact +1 day rollover between browser load and POST /api/demo.
+        page.get_by_role("button", name="Next period", exact=True).click()
+        navigated = True
+        updated_day = datetime.strptime(heading.inner_text().strip(), "%A, %d %B %Y").date()
+        assert updated_day == seeded_day, f"Expected heading {seeded_day} after rollover step, got {updated_day}"
+    else:
+        assert seeded_day == visible_day, (
+            f"Unexpected day mismatch (visible={visible_day}, seeded={seeded_day}); refusing to mask defect"
+        )
+
+    expect(page.locator(".timed-item").filter(has_text="Database Systems Lab")).to_be_visible()
+    return navigated
+
+
+def midnight_rollover_smoke(browser):
+    """TEST-01 (#24): deterministic same-day control + midnight, month-end, and year-end IST rollovers."""
+    cases = (
+        ("same_day_control", "2027-01-05T10:00:00Z", "2027-01-05T10:00:05Z", "Tuesday, 5 January 2027", False),
+        ("midnight", "2027-01-05T18:29:50Z", "2027-01-05T18:30:05Z", "Wednesday, 6 January 2027", True),
+        ("month_end", "2026-11-30T18:29:50Z", "2026-11-30T18:30:05Z", "Tuesday, 1 December 2026", True),
+        ("year_end", "2026-12-31T18:29:50Z", "2026-12-31T18:30:05Z", "Friday, 1 January 2027", True),
+    )
+    for label, client_utc, server_utc, expected_heading, expect_step in cases:
+        with serve() as url:
+            context = browser.new_context(viewport={"width": 1366, "height": 900}, timezone_id="Asia/Kolkata")
+            page = context.new_page()
+            try:
+                # Freeze the browser clock strictly so CI runner speed cannot affect Date.now() or intervals.
+                page.clock.install(time=client_utc)
+                page.clock.pause_at(client_utc)
+
+                def handle_workspace(route, _req=None, s_utc=server_utc):
+                    resp = route.fetch()
+                    data = resp.json()
+                    if page.evaluate("window.__daymarkDemoSeeded"):
+                        server_dt = datetime.fromisoformat(s_utc.replace("Z", "+00:00"))
+
+                        class FrozenDT(datetime):
+                            @classmethod
+                            def now(cls, tz=None):
+                                return server_dt.astimezone(tz) if tz else server_dt
+
+                        with patch("backend.demo.datetime", FrozenDT):
+                            seeded = demo_records("Asia/Kolkata")
+                        data["records"] = [
+                            {**rec.model_dump(), "id": f"demo-{key}", "source": "demo", "modified": s_utc}
+                            for key, rec in seeded.items()
+                        ]
+                        data["revision"] = "rev-demo-rollover"
+                    route.fulfill(response=resp, json=data)
+
+                page.add_init_script("window.__daymarkDemoSeeded = false;")
+                page.route("**/api/workspace", handle_workspace)
+                page.route("**/api/demo", lambda route: (
+                    page.evaluate("window.__daymarkDemoSeeded = true"),
+                    route.fulfill(status=200, content_type="application/json", body='{"count": 22}'),
+                ))
+                page.goto(url + "/#calendar")
+                open_btn = page.get_by_role("button", name="Open calendar", exact=True)
+                skip = page.get_by_role("button", name="Skip for now")
+                expect(open_btn.or_(skip).first).to_be_visible()
+                if open_btn.is_visible():
+                    open_btn.click()
+                    expect(skip).to_be_visible()
+                skip.click()
+                page.get_by_role("button", name="day", exact=True).click()
+                navigated = show_demo_day(page)
+                assert navigated is expect_step, f"{label}: expected navigated={expect_step}, got {navigated}"
+                expect(page.locator(".calendar-navigation h2")).to_have_text(expected_heading)
+            finally:
+                context.close()
+
+
 def main():
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         raise SystemExit("Build the frontend before running the browser smoke test.")
@@ -766,6 +890,7 @@ def main():
                                              args=["--no-sandbox"])
         try:
             school_windows(browser)
+            midnight_rollover_smoke(browser)
             with serve() as url:
                 a11y_dialogs(browser, url)
                 a11y_responsive_settings(browser, url)
