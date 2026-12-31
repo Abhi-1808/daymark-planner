@@ -8,6 +8,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import quote, unquote, urlencode, urlsplit
@@ -560,24 +561,80 @@ class Providers:
                     raise ProviderError(str(error)) from None
                 if snapshot.get("account") != account or not isinstance(snapshot.get("messages"), list):
                     raise ProviderError("Classic Outlook returned incomplete email headers.")
-                return [{"id": item["id"], "subject": text_value(item.get("subject"), 200),
-                         "sender": text_value((item.get("from") or {}).get("emailAddress", {}).get("name"), 200),
-                         "received": item.get("receivedDateTime")} for item in snapshot["messages"]]
-            token, updated = self.access_token(provider, encrypted)
-            if updated != encrypted:
-                self.store.finish_sync(provider, encrypted, updated, {}, None, connection["error"])
-            if not self.microsoft_access(token)["mail"]:
-                raise ProviderError("Reconnect Microsoft and approve email header access.")
-            with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
-                response = client.get("https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages", params={
-                    "$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc",
-                })
-                response.raise_for_status()
-                return [{
-                    "id": item["id"], "subject": text_value(item.get("subject"), 200) or "Untitled message",
-                    "sender": text_value(((item.get("from") or {}).get("emailAddress") or {}).get("address"), 200),
-                    "received": item.get("receivedDateTime"),
-                } for item in response.json().get("value", [])]
+                return [_format_mail_header(item) for item in snapshot["messages"]]
+
+            prior = self.store.sync_states().get(provider)
+            if prior is not None and prior.get("state") == "running":
+                prior = None
+            attempt = self.store.begin_sync(provider, expected_token=encrypted)
+            if attempt is None:
+                raise ProviderError("An Outlook refresh is already running. Try again shortly.")
+            updated = encrypted
+            needs_sign_in_error = None
+            result = None
+            error_to_raise = None
+            try:
+                token, updated = self.access_token(provider, encrypted)
+                if not self.microsoft_access(token)["mail"]:
+                    error_to_raise = ProviderError("Reconnect Microsoft and approve email header access.")
+                else:
+                    url = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages"
+                    params = {"$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc"}
+                    try:
+                        with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
+                            response = client.get(url, params=params)
+                            response.raise_for_status()
+                    except httpx.HTTPStatusError as error:
+                        if not is_resource_auth_failure(error):
+                            raise
+                        renewed = self.token(provider, grant_type="refresh_token",
+                                             refresh_token=token.get("refresh_token", ""))
+                        renewed.setdefault("refresh_token", token.get("refresh_token", ""))
+                        if "scope" in token:
+                            renewed.setdefault("scope", token["scope"])
+                        updated = self.seal(renewed)
+                        with self.client(headers={"Authorization": f"Bearer {renewed['access_token']}"}) as client:
+                            response = client.get(url, params=params)
+                            response.raise_for_status()
+                    payload = response.json()
+                    messages = payload.get("value", []) if isinstance(payload, dict) else None
+                    if not isinstance(messages, list):
+                        raise ProviderError("Outlook returned incomplete email headers.")
+                    result = [_format_mail_header(item) for item in messages]
+            except ProviderError as error:
+                error_to_raise = error
+                if error.needs_sign_in:
+                    needs_sign_in_error = str(error)
+            except httpx.HTTPStatusError as error:
+                if is_resource_auth_failure(error):
+                    message = "Provider authorization failed. Reconnect the account to continue syncing."
+                    needs_sign_in_error = message
+                    error_to_raise = ProviderError(message, needs_sign_in=True)
+                else:
+                    error_to_raise = error
+            except Exception as error:
+                error_to_raise = error
+
+            # Finalize exactly once across all exit paths so attempt_id is never cleared twice.
+            if needs_sign_in_error is not None:
+                committed = self.store.finish_sync(
+                    provider, encrypted, updated, {}, None, needs_sign_in_error,
+                    state="needs_sign_in", attempt=attempt,
+                )
+                restored = committed is not None
+            else:
+                committed = self.store.finish_sync(
+                    provider, encrypted, updated, {}, None, connection["error"], attempt=attempt,
+                )
+                restored = (
+                    committed is not None
+                    and self.store.restore_sync_state(provider, prior, attempt=attempt)
+                )
+            if committed is None or not restored:
+                raise ProviderError("The Outlook connection changed. Try again.")
+            if error_to_raise is not None:
+                raise error_to_raise
+            return result
 
     def should_skip_automatic(self, provider):
         """Skip automatic refresh when the last run needs a sign-in (no change until reconnect)."""
@@ -687,7 +744,9 @@ class Providers:
                 raise ProviderError("Bennett rejected the calendar subscription. Sign in to Bennett again.", needs_sign_in=True)
             if response.is_redirect:
                 target = urlsplit(response.headers.get("location", ""))
-                if (not target.netloc or (target.scheme, target.netloc) == ("https", "lms.bennett.edu.in")) and target.path.startswith("/login/"):
+                same_site_login = (not target.netloc or (target.scheme, target.netloc.lower()) == ("https", "lms.bennett.edu.in")) and target.path.startswith("/login/")
+                sso_login = (target.scheme, target.netloc.lower()) == ("https", "login.microsoftonline.com")
+                if same_site_login or sso_login:
                     raise ProviderError("Bennett needs a new calendar subscription. Sign in to Bennett again.", needs_sign_in=True)
             response.raise_for_status()
             if "text/html" in response.headers.get("content-type", "").lower():
@@ -697,11 +756,15 @@ class Providers:
                 payload.extend(chunk)
                 if len(payload) > 2_000_000:
                     raise ProviderError("The Bennett calendar exceeds 2 MB.")
-        return parse_ics(bytes(payload), zone, "bennett-lms")
+        raw = bytes(payload)
+        head = raw[:512].removeprefix(b"\xef\xbb\xbf").lstrip().lower()
+        if head.startswith((b"<!doctype html", b"<html", b"<head", b"<body")):
+            raise ProviderError("Bennett returned a web page instead of a calendar. Refresh or reconnect Bennett.")
+        return parse_ics(raw, zone, "bennett-lms")
 
     @staticmethod
     def pages(client, url, params=None, item_key="items", expected_kind=None, headers=None):
-        host = urlsplit(url).netloc
+        host = urlsplit(url).netloc.lower()
         seen = set()
         for _ in range(100):
             response = client.get(url, params=params, headers=headers)
@@ -716,15 +779,29 @@ class Providers:
                     or not isinstance(payload.get(item_key, []), list)):
                 raise ProviderError("Provider returned an incomplete list. Your previous data is still available.")
             yield from payload.get(item_key, [])
-            if payload.get("@odata.nextLink"):
-                url, params = payload["@odata.nextLink"], None
-                target = urlsplit(url)
-                if target.scheme != "https" or target.netloc != host:
+            # Microsoft Graph @odata.nextLink terminates only when absent or JSON null;
+            # any other non-URL value (including "") fails closed.
+            # Google API nextPageToken additionally treats "" as a valid terminal value.
+            next_link = payload.get("@odata.nextLink")
+            next_token = payload.get("nextPageToken")
+            if next_link is not None and next_token is not None:
+                raise ProviderError("Provider returned conflicting pagination fields.")
+            if next_link is not None:
+                if not isinstance(next_link, str) or not next_link or any(ch.isspace() for ch in next_link):
                     raise ProviderError("Provider returned an invalid pagination URL.")
-            elif payload.get("nextPageToken"):
-                if not isinstance(payload["nextPageToken"], str):
+                target = urlsplit(next_link)
+                if (target.scheme != "https" or target.netloc.lower() != host
+                        or target.username or target.password or target.fragment):
+                    raise ProviderError("Provider returned an invalid pagination URL.")
+                url, params = next_link, None
+            elif next_token is not None:
+                if not isinstance(next_token, str):
                     raise ProviderError("Provider returned an invalid pagination cursor.")
-                params = {**(params or {}), "pageToken": payload["nextPageToken"]}
+                if next_token == "":
+                    return
+                if not next_token.strip():
+                    raise ProviderError("Provider returned an invalid pagination cursor.")
+                params = {**(params or {}), "pageToken": next_token}
             else:
                 return
         raise ProviderError("Provider returned too many pages. No changes were applied.")
@@ -746,14 +823,21 @@ class Providers:
                      if list_calendars else [{"id": "primary"}])
         events = {}
         for calendar in calendars:
-            calendar_id = quote(calendar["id"], safe="")
+            raw_cal_id = calendar.get("id") if isinstance(calendar, dict) else None
+            if not isinstance(raw_cal_id, str) or not raw_cal_id.strip():
+                raise ProviderError("Google returned a calendar without an identifier.")
+            calendar_id = quote(raw_cal_id, safe="")
             for event in self.pages(client, f"{api}/calendars/{calendar_id}/events", {
                 "timeMin": start.isoformat(), "timeMax": end.isoformat(),
                 "singleEvents": "true", "maxResults": 2500,
             }, expected_kind="calendar#events"):
+                if not isinstance(event, dict) or not isinstance(event.get("id"), str) or not event["id"].strip():
+                    raise ProviderError("Google returned an event without an identifier.")
                 if event.get("status") == "cancelled":
                     continue
-                first, last = event["start"], event["end"]
+                first, last = event.get("start"), event.get("end")
+                if not isinstance(first, dict) or not isinstance(last, dict):
+                    raise ProviderError("Google returned an event with missing dates.")
                 events[identity(calendar_id, event["id"])] = event_record(
                     event.get("summary"), first.get("dateTime", first.get("date")),
                     last.get("dateTime", last.get("date")), event.get("location"),
@@ -766,16 +850,21 @@ class Providers:
                                 expected_kind="tasks#taskLists")
         tasks = {}
         for task_list in task_lists:
-            list_id = quote(task_list["id"], safe="")
+            raw_list_id = task_list.get("id") if isinstance(task_list, dict) else None
+            if not isinstance(raw_list_id, str) or not raw_list_id.strip():
+                raise ProviderError("Google returned a task list without an identifier.")
+            list_id = quote(raw_list_id, safe="")
             for task in self.pages(client, f"https://tasks.googleapis.com/tasks/v1/lists/{list_id}/tasks", {
                 "maxResults": 100, "showCompleted": "true", "showHidden": "true",
             }, expected_kind="tasks#tasks"):
+                if not isinstance(task, dict) or not isinstance(task.get("id"), str) or not task["id"].strip():
+                    raise ProviderError("Google returned a task without an identifier.")
                 if task.get("deleted"):
                     continue
                 tasks[identity(list_id, task["id"])] = Record(
                     kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
                     notes=text_value(task.get("notes"), 10000),
-                    due=task["due"][:10] if task.get("due") else None,
+                    due=google_due_date(task.get("due")),
                     done=task.get("status") == "completed",
                 )
         return tasks
@@ -819,11 +908,91 @@ class Providers:
             for task in self.pages(client, f"{base}/{list_id}/tasks", {"$top": 100}, item_key="value"):
                 tasks[identity(list_id, task["id"])] = Record(
                     kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
-                    notes=text_value((task.get("body") or {}).get("content"), 10000),
+                    notes=graph_body_text(task.get("body")),
                     due=graph_due_date(task.get("dueDateTime"), zone),
                     done=task.get("status") == "completed",
                 )
         return tasks
+
+
+def google_due_date(value):
+    """Validate a Google Tasks RFC 3339 due string and return YYYY-MM-DD or None.
+
+    Google Tasks discards the time component and encodes date-only deadlines as
+    midnight UTC (YYYY-MM-DDT00:00:00.000Z), so the date component is preserved
+    after strict parsing. Malformed or non-string values fail closed.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Invalid Google task due date")
+    text = value.strip()
+    if len(text) == 10:
+        return as_day(text).isoformat()
+    if "T" not in text:
+        raise ValueError("Invalid Google task due date")
+    return datetime.fromisoformat(text).date().isoformat()
+
+
+class _PlainTextExtractor(HTMLParser):
+    """Strip HTML tags/scripts/styles into readable plain text for To Do notes."""
+
+    _SKIP_TAGS = frozenset({"script", "style", "head"})
+    _BLOCK_TAGS = frozenset({"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"})
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._skip_depth = 0
+        self._parts = []
+
+    def handle_starttag(self, tag, _attrs):
+        name = tag.lower()
+        if name in self._SKIP_TAGS:
+            self._skip_depth += 1
+        elif name in self._BLOCK_TAGS and self._skip_depth == 0:
+            self._parts.append("\n")
+
+    def handle_endtag(self, tag):
+        name = tag.lower()
+        if name in self._SKIP_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif name in self._BLOCK_TAGS and self._skip_depth == 0:
+            self._parts.append("\n")
+
+    def handle_data(self, data):
+        if self._skip_depth == 0:
+            self._parts.append(data)
+
+    def get_text(self):
+        lines = [re.sub(r"[ \t\xa0]+", " ", line).strip() for line in "".join(self._parts).splitlines()]
+        collapsed = "\n".join(line for line in lines if line)
+        return text_value(collapsed, 10000)
+
+
+def graph_body_text(body):
+    if not isinstance(body, dict):
+        return ""
+    content = body.get("content")
+    if not isinstance(content, str):
+        return ""
+    if str(body.get("contentType") or "").strip().lower() == "html":
+        parser = _PlainTextExtractor()
+        parser.feed(content)
+        parser.close()
+        return parser.get_text()
+    return text_value(content, 10000)
+
+
+def _format_mail_header(item):
+    if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip():
+        raise ProviderError("Outlook returned an email header without an identifier.")
+    address = (item.get("from") or {}).get("emailAddress") or {}
+    return {
+        "id": item["id"],
+        "subject": text_value(item.get("subject"), 200) or "Untitled message",
+        "sender": text_value(address.get("address") or address.get("name"), 200),
+        "received": item.get("receivedDateTime"),
+    }
 
 
 def resolve_zone(name, fallback_zone):

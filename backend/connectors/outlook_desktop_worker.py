@@ -98,7 +98,10 @@ def collect_messages(folder, cutoff):
             if received < cutoff:
                 break
             if received >= cutoff:
-                rows.append({"id": str(item.EntryID), "subject": str(item.Subject or "Untitled email")[:300],
+                entry_id = str(item.EntryID or "")
+                if not entry_id:
+                    raise DesktopUnavailable("Classic Outlook returned a message without an identifier.")
+                rows.append({"id": entry_id, "subject": str(item.Subject or "Untitled email")[:300],
                              "from": {"emailAddress": {"name": str(item.SenderName or "Unknown sender")[:320]}},
                              "receivedDateTime": received.isoformat(), "isRead": not bool(item.UnRead),
                              "@odata.type": "#microsoft.graph.eventMessageRequest" if kind == 53 else "#microsoft.graph.message",
