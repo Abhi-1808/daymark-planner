@@ -64,6 +64,12 @@ class Batch2ReliabilityTests(unittest.TestCase):
     def test_pages_rejects_unsafe_or_malformed_pagination_links_and_cursors(self):
         bad_links = (
             123,
+            False,
+            0,
+            "",
+            "   ",
+            [],
+            {},
             "https://evil.example/v1.0/me/calendars?page=2",
             "http://graph.microsoft.com/v1.0/me/calendars?page=2",
             "https://user:pass@graph.microsoft.com/v1.0/me/calendars?page=2",
@@ -77,13 +83,122 @@ class Batch2ReliabilityTests(unittest.TestCase):
                 with httpx.Client(transport=transport) as client, self.assertRaisesRegex(ProviderError, "pagination URL"):
                     list(self.providers.pages(client, "https://graph.microsoft.com/v1.0/me/calendars", item_key="value"))
 
-        for cursor in (42, "   "):
+        for cursor in (42, False, 0, "", "   ", [], {}):
             with self.subTest(cursor=cursor):
                 transport = httpx.MockTransport(
                     lambda _req, c=cursor: httpx.Response(200, json={"items": [], "nextPageToken": c})
                 )
                 with httpx.Client(transport=transport) as client, self.assertRaisesRegex(ProviderError, "pagination cursor"):
                     list(self.providers.pages(client, "https://www.googleapis.com/calendar/v3/users/me/calendarList"))
+
+        # Documented terminal values (absent key or explicit JSON null) terminate cleanly.
+        for terminal in ({}, {"@odata.nextLink": None}):
+            with self.subTest(ms_terminal=terminal):
+                transport = httpx.MockTransport(
+                    lambda _req, extra=terminal: httpx.Response(200, json={"value": [{"id": "1"}], **extra})
+                )
+                with httpx.Client(transport=transport) as client:
+                    self.assertEqual(
+                        list(self.providers.pages(client, "https://graph.microsoft.com/v1.0/me/calendars", item_key="value")),
+                        [{"id": "1"}],
+                    )
+        for terminal in ({}, {"nextPageToken": None}):
+            with self.subTest(google_terminal=terminal):
+                transport = httpx.MockTransport(
+                    lambda _req, extra=terminal: httpx.Response(200, json={"items": [{"id": "1"}], **extra})
+                )
+                with httpx.Client(transport=transport) as client:
+                    self.assertEqual(
+                        list(self.providers.pages(client, "https://www.googleapis.com/calendar/v3/users/me/calendarList")),
+                        [{"id": "1"}],
+                    )
+
+    def test_malformed_falsy_continuation_cannot_replace_complete_snapshot_with_partial_data(self):
+        self._connect_microsoft()
+        self._connect_google()
+        day = (date.today() + timedelta(days=1)).isoformat()
+        next_day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+
+        # Seed complete 2-page Outlook snapshot.
+        def seed_ms(request):
+            path = request.url.path
+            if path == "/v1.0/me/calendars":
+                return httpx.Response(200, json={"value": [{"id": "cal-1"}]})
+            if path.endswith("/calendarView"):
+                if "page" not in request.url.params:
+                    return httpx.Response(200, json={
+                        "value": [{"id": "e1", "subject": "MS 1", "start": {"dateTime": f"{day}T04:00:00"}, "end": {"dateTime": f"{day}T05:00:00"}}],
+                        "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView?page=2",
+                    })
+                return httpx.Response(200, json={
+                    "value": [{"id": "e2", "subject": "MS 2", "start": {"dateTime": f"{day}T06:00:00"}, "end": {"dateTime": f"{day}T07:00:00"}}],
+                    "@odata.nextLink": None,
+                })
+            return httpx.Response(200, json={"value": []})
+
+        self.providers.transport = httpx.MockTransport(seed_ms)
+        self.providers.sync("microsoft")
+        ms_saved = self.store.snapshot()["records"]
+        self.assertEqual({r["title"] for r in ms_saved}, {"MS 1", "MS 2"})
+
+        for bad_link in (False, 0, "", [], {}):
+            with self.subTest(provider="microsoft", bad_link=bad_link):
+                def broken_ms(request, link=bad_link):
+                    if request.url.path == "/v1.0/me/calendars":
+                        return httpx.Response(200, json={"value": [{"id": "cal-1"}]})
+                    if request.url.path.endswith("/calendarView"):
+                        return httpx.Response(200, json={
+                            "value": [{"id": "e1", "subject": "MS 1", "start": {"dateTime": f"{day}T04:00:00"}, "end": {"dateTime": f"{day}T05:00:00"}}],
+                            "@odata.nextLink": link,
+                        })
+                    return httpx.Response(200, json={"value": []})
+
+                self.providers.transport = httpx.MockTransport(broken_ms)
+                self.providers.sync("microsoft")
+                self.assertEqual(self.store.sync_states()["microsoft"]["state"], "error")
+                self.assertEqual(self.store.snapshot()["records"], ms_saved)
+
+        # Seed complete 2-page Google snapshot.
+        def seed_google(request):
+            if request.url.path.endswith("/calendarList"):
+                return httpx.Response(200, json={"kind": "calendar#calendarList", "items": [{"id": "primary"}]})
+            if request.url.path.endswith("/events"):
+                if "pageToken" not in request.url.params:
+                    return httpx.Response(200, json={
+                        "kind": "calendar#events",
+                        "items": [{"id": "g1", "summary": "G 1", "start": {"date": day}, "end": {"date": next_day}}],
+                        "nextPageToken": "p2",
+                    })
+                return httpx.Response(200, json={
+                    "kind": "calendar#events",
+                    "items": [{"id": "g2", "summary": "G 2", "start": {"date": day}, "end": {"date": next_day}}],
+                    "nextPageToken": None,
+                })
+            return httpx.Response(200, json={"kind": "tasks#taskLists", "items": []})
+
+        self.providers.transport = httpx.MockTransport(seed_google)
+        self.providers.sync("google")
+        g_saved = [r for r in self.store.snapshot()["records"] if r["source"] == "google-calendar"]
+        self.assertEqual({r["title"] for r in g_saved}, {"G 1", "G 2"})
+
+        for bad_cursor in (False, 0, "", [], {}):
+            with self.subTest(provider="google", bad_cursor=bad_cursor):
+                def broken_google(request, cursor=bad_cursor):
+                    if request.url.path.endswith("/calendarList"):
+                        return httpx.Response(200, json={"kind": "calendar#calendarList", "items": [{"id": "primary"}]})
+                    if request.url.path.endswith("/events"):
+                        return httpx.Response(200, json={
+                            "kind": "calendar#events",
+                            "items": [{"id": "g1", "summary": "G 1", "start": {"date": day}, "end": {"date": next_day}}],
+                            "nextPageToken": cursor,
+                        })
+                    return httpx.Response(200, json={"kind": "tasks#taskLists", "items": []})
+
+                self.providers.transport = httpx.MockTransport(broken_google)
+                self.providers.sync("google")
+                self.assertEqual(self.store.sync_states()["google"]["state"], "error")
+                current_g = [r for r in self.store.snapshot()["records"] if r["source"] == "google-calendar"]
+                self.assertEqual(current_g, g_saved)
 
     def test_pages_rejects_repeated_page_and_page_limit(self):
         repeated = httpx.MockTransport(
@@ -238,6 +353,61 @@ class Batch2ReliabilityTests(unittest.TestCase):
                 self.assertEqual(self.store.sync_states()["google"]["state"], "error")
                 self.assertEqual(self.store.snapshot()["records"], saved)
 
+    def test_google_tasks_invalid_ids_malformed_due_and_page2_failure_preserve_snapshot(self):
+        self._connect_google()
+        phase = {"mode": "seed"}
+
+        def handler(request):
+            path = request.url.path
+            if path.endswith("/calendarList"):
+                return httpx.Response(200, json={"kind": "calendar#calendarList", "items": []})
+            if path.endswith("/lists"):
+                return httpx.Response(200, json={"kind": "tasks#taskLists", "items": [{"id": "tl1"}]})
+            if path.endswith("/tasks"):
+                mode = phase["mode"]
+                if mode == "seed":
+                    if "pageToken" not in request.url.params:
+                        return httpx.Response(200, json={
+                            "kind": "tasks#tasks",
+                            "items": [{"id": "t1", "title": "Task 1", "due": "2026-12-20T00:00:00.000Z"}],
+                            "nextPageToken": "p2",
+                        })
+                    return httpx.Response(200, json={
+                        "kind": "tasks#tasks",
+                        "items": [{"id": "t2", "title": "Task 2", "due": "2026-12-21"}],
+                    })
+                if mode == "page2_fail":
+                    if "pageToken" not in request.url.params:
+                        return httpx.Response(200, json={
+                            "kind": "tasks#tasks",
+                            "items": [{"id": "t1", "title": "Task 1"}],
+                            "nextPageToken": "p2",
+                        })
+                    return httpx.Response(503)
+                if mode == "missing_id":
+                    return httpx.Response(200, json={"kind": "tasks#tasks", "items": [{"title": "No ID"}]})
+                if mode == "blank_id":
+                    return httpx.Response(200, json={"kind": "tasks#tasks", "items": [{"id": "   ", "title": "Blank ID"}]})
+                if mode == "non_str_id":
+                    return httpx.Response(200, json={"kind": "tasks#tasks", "items": [{"id": 123, "title": "Int ID"}]})
+                return httpx.Response(200, json={"kind": "tasks#tasks", "items": [{"id": "t1", "title": "Bad due", "due": mode}]})
+            self.fail(str(request.url))
+
+        self.providers.transport = httpx.MockTransport(handler)
+        self.providers.sync("google")
+        saved = self.store.snapshot()["records"]
+        self.assertEqual({(r["title"], r["due"]) for r in saved}, {("Task 1", "2026-12-20"), ("Task 2", "2026-12-21")})
+
+        for mode in (
+            "page2_fail", "missing_id", "blank_id", "non_str_id",
+            "2026-12-20GARBAGE", "2026-02-30", "2026-12-20T99:00:00Z", "not-a-date", "", 12345,
+        ):
+            with self.subTest(mode=mode):
+                phase["mode"] = mode
+                self.providers.sync("google")
+                self.assertEqual(self.store.sync_states()["google"]["state"], "error")
+                self.assertEqual(self.store.snapshot()["records"], saved)
+
     def test_bennett_sso_redirect_html_body_and_size_limit(self):
         start = (date.today() + timedelta(days=1)).strftime("%Y%m%d")
         ics = (
@@ -253,12 +423,43 @@ class Batch2ReliabilityTests(unittest.TestCase):
         saved = self.store.snapshot()["records"]
         self.assertEqual({r["title"] for r in saved}, {"Quiz", "Submit"})
 
-        # Body sniffing catches HTML even with octet-stream content-type.
+        # Valid ICS served with mislabeled octet-stream content-type still imports cleanly.
         self.providers.transport = httpx.MockTransport(
-            lambda _req: httpx.Response(200, headers={"content-type": "application/octet-stream"}, text="  <!DOCTYPE html><html>Login</html>")
+            lambda _req: httpx.Response(200, headers={"content-type": "application/octet-stream"}, text=ics)
         )
-        with self.assertRaisesRegex(ProviderError, "web page"):
-            self.providers.bennett_events(ZoneInfo("Asia/Kolkata"), BENNETT_URL)
+        self.assertEqual(len(self.providers.bennett_events(ZoneInfo("Asia/Kolkata"), BENNETT_URL)), 2)
+
+        # Representative mislabeled HTML bodies (octet-stream, text/plain, missing header, UTF-8 BOM, <head>/<body>).
+        html_cases = (
+            ({"content-type": "application/octet-stream"}, b"  <!DOCTYPE html><html>Login</html>"),
+            ({"content-type": "text/plain"}, b"\xef\xbb\xbf<!doctype html><html>SSO</html>"),
+            ({}, b"<HTML><BODY>Sign in</BODY></HTML>"),
+            ({"content-type": "text/calendar"}, b"  <head><title>Error</title></head>"),
+            ({"content-type": "text/html; charset=utf-8"}, ics.encode()),
+        )
+        for headers, body in html_cases:
+            with self.subTest(headers=headers, body=body[:24]):
+                self.providers.transport = httpx.MockTransport(
+                    lambda _req, h=headers, b=body: httpx.Response(200, headers=h, content=b)
+                )
+                self.providers.sync("bennett")
+                self.assertEqual(self.store.sync_states()["bennett"]["state"], "error")
+                self.assertIn("web page", self.store.sync_states()["bennett"]["error"])
+                self.assertEqual(self.store.snapshot()["records"], saved)
+
+        # Malformed/empty/truncated ICS preserves prior calendar.
+        for label, bad_body in (
+            ("empty", b""),
+            ("truncated", b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nSUMMARY:Cut"),
+            ("invalid_dtstart", b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART:BAD\r\nSUMMARY:Bad\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"),
+        ):
+            with self.subTest(malformed=label):
+                self.providers.transport = httpx.MockTransport(
+                    lambda _req, b=bad_body: httpx.Response(200, headers={"content-type": "text/calendar"}, content=b)
+                )
+                self.providers.sync("bennett")
+                self.assertEqual(self.store.sync_states()["bennett"]["state"], "error")
+                self.assertEqual(self.store.snapshot()["records"], saved)
 
         # Oversized feed fails cleanly.
         self.providers.transport = httpx.MockTransport(

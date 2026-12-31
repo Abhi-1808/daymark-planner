@@ -700,8 +700,8 @@ class Providers:
                 if len(payload) > 2_000_000:
                     raise ProviderError("The Bennett calendar exceeds 2 MB.")
         raw = bytes(payload)
-        head = raw[:512].lstrip().lower()
-        if head.startswith((b"<!doctype html", b"<html")):
+        head = raw[:512].removeprefix(b"\xef\xbb\xbf").lstrip().lower()
+        if head.startswith((b"<!doctype html", b"<html", b"<head", b"<body")):
             raise ProviderError("Bennett returned a web page instead of a calendar. Refresh or reconnect Bennett.")
         return parse_ics(raw, zone, "bennett-lms")
 
@@ -722,20 +722,22 @@ class Providers:
                     or not isinstance(payload.get(item_key, []), list)):
                 raise ProviderError("Provider returned an incomplete list. Your previous data is still available.")
             yield from payload.get(item_key, [])
-            if "@odata.nextLink" in payload and payload["@odata.nextLink"]:
-                next_link = payload["@odata.nextLink"]
-                if not isinstance(next_link, str):
+            # Only absent keys or JSON null terminate pagination. Any other value
+            # (including falsy false, 0, "", [], {}) is malformed and must fail closed.
+            next_link = payload.get("@odata.nextLink")
+            next_token = payload.get("nextPageToken")
+            if next_link is not None:
+                if not isinstance(next_link, str) or not next_link.strip():
                     raise ProviderError("Provider returned an invalid pagination URL.")
                 target = urlsplit(next_link)
                 if (target.scheme != "https" or target.netloc.lower() != host
                         or target.username or target.password or target.fragment):
                     raise ProviderError("Provider returned an invalid pagination URL.")
                 url, params = next_link, None
-            elif "nextPageToken" in payload and payload["nextPageToken"]:
-                cursor = payload["nextPageToken"]
-                if not isinstance(cursor, str) or not cursor.strip():
+            elif next_token is not None:
+                if not isinstance(next_token, str) or not next_token.strip():
                     raise ProviderError("Provider returned an invalid pagination cursor.")
-                params = {**(params or {}), "pageToken": cursor}
+                params = {**(params or {}), "pageToken": next_token}
             else:
                 return
         raise ProviderError("Provider returned too many pages. No changes were applied.")
@@ -798,7 +800,7 @@ class Providers:
                 tasks[identity(list_id, task["id"])] = Record(
                     kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
                     notes=text_value(task.get("notes"), 10000),
-                    due=task["due"][:10] if task.get("due") else None,
+                    due=google_due_date(task.get("due")),
                     done=task.get("status") == "completed",
                 )
         return tasks
@@ -847,6 +849,25 @@ class Providers:
                     done=task.get("status") == "completed",
                 )
         return tasks
+
+
+def google_due_date(value):
+    """Validate a Google Tasks RFC 3339 due string and return YYYY-MM-DD or None.
+
+    Google Tasks discards the time component and encodes date-only deadlines as
+    midnight UTC (YYYY-MM-DDT00:00:00.000Z), so the date component is preserved
+    after strict parsing. Malformed or non-string values fail closed.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Invalid Google task due date")
+    text = value.strip()
+    if len(text) == 10:
+        return as_day(text).isoformat()
+    if "T" not in text:
+        raise ValueError("Invalid Google task due date")
+    return datetime.fromisoformat(text).date().isoformat()
 
 
 def resolve_zone(name, fallback_zone):
