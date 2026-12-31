@@ -839,8 +839,8 @@ class Providers:
                 if not isinstance(first, dict) or not isinstance(last, dict):
                     raise ProviderError("Google returned an event with missing dates.")
                 events[identity(calendar_id, event["id"])] = event_record(
-                    event.get("summary"), first.get("dateTime", first.get("date")),
-                    last.get("dateTime", last.get("date")), event.get("location"),
+                    event.get("summary"), google_event_time(first),
+                    google_event_time(last), event.get("location"),
                     event.get("transparency") != "transparent",
                 )
         return events
@@ -913,6 +913,51 @@ class Providers:
                     done=task.get("status") == "completed",
                 )
         return tasks
+
+
+def google_event_time(bound):
+    """Normalize a Google Calendar event start/end object to YYYY-MM-DD or offset-aware ISO.
+
+    Explicit UTC offsets in dateTime always take precedence. Offset-free dateTime
+    values require an explicit, valid IANA timeZone on the event bound (never
+    guessed silently) and fail closed on nonexistent (spring-forward gap) or
+    ambiguous (fall-back overlap) local times.
+    """
+    if not isinstance(bound, dict):
+        raise ProviderError("Google returned an event with missing dates.")
+    raw_dt = bound.get("dateTime")
+    if raw_dt is None:
+        raw_date = bound.get("date")
+        if not isinstance(raw_date, str) or not raw_date.strip():
+            raise ProviderError("Google returned an event with missing dates.")
+        return as_day(raw_date.strip()).isoformat()
+    if not isinstance(raw_dt, str) or not raw_dt.strip():
+        raise ProviderError("Google returned an event with an invalid start or end time.")
+    text = raw_dt.strip()
+    if "T" not in text:
+        raise ProviderError("Google returned an event with an invalid start or end time.")
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        raise ProviderError("Google returned an event with an invalid start or end time.") from None
+    if parsed.tzinfo is not None:
+        return parsed.isoformat()
+    raw_zone = bound.get("timeZone")
+    if not isinstance(raw_zone, str) or not raw_zone.strip():
+        raise ProviderError("Google returned a timed event without a time zone.")
+    try:
+        tz = ZoneInfo(raw_zone.strip())
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ProviderError("Google returned an event with an unknown time zone.") from None
+    dt0 = parsed.replace(tzinfo=tz, fold=0)
+    dt1 = parsed.replace(tzinfo=tz, fold=1)
+    rt0 = dt0.astimezone(timezone.utc).astimezone(tz).replace(tzinfo=None)
+    rt1 = dt1.astimezone(timezone.utc).astimezone(tz).replace(tzinfo=None)
+    if rt0 != parsed or rt1 != parsed:
+        raise ProviderError("Google returned a nonexistent local event time without an offset.")
+    if dt0.utcoffset() != dt1.utcoffset():
+        raise ProviderError("Google returned an ambiguous local event time without an offset.")
+    return dt0.isoformat()
 
 
 def google_due_date(value):

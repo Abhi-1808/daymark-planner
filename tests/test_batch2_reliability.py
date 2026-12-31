@@ -526,6 +526,97 @@ class Batch2ReliabilityTests(unittest.TestCase):
         self.store.connect("google", self.providers.seal({"access_token": "other", "refresh_token": "r2", "expires_at": 9999999999, "scope": "openid https://www.googleapis.com/auth/tasks.readonly", "google_sub": "sub-other"}), keep_records=False)
         self.assertEqual(self.store.snapshot()["records"], [])
 
+    def test_google_event_time_explicit_zone_dst_precedence_and_retention(self):
+        self._connect_google()
+        day = (date.today() + timedelta(days=1)).isoformat()
+        next_day = (date.today() + timedelta(days=2)).isoformat()
+        state = {"events": []}
+
+        def handler(request):
+            if request.url.path.endswith("/calendarList"):
+                return httpx.Response(200, json={"kind": "calendar#calendarList", "items": [{"id": "primary"}]})
+            if request.url.path.endswith("/events"):
+                return httpx.Response(200, json={"kind": "calendar#events", "items": state["events"]})
+            return httpx.Response(200, json={"kind": "tasks#taskLists", "items": []})
+
+        self.providers.transport = httpx.MockTransport(handler)
+
+        # 1. Valid set: naive + Asia/Kolkata, naive cross-midnight LA -> IST, explicit offset precedence (even with conflicting/ambiguous zone), all-day date.
+        state["events"] = [
+            {
+                "id": "naive-ist",
+                "summary": "Naive IST",
+                "start": {"dateTime": "2027-01-02T10:00:00", "timeZone": "Asia/Kolkata"},
+                "end": {"dateTime": "2027-01-02T11:00:00", "timeZone": "Asia/Kolkata"},
+            },
+            {
+                "id": "cross-midnight-la",
+                "summary": "LA to IST",
+                "start": {"dateTime": "2027-01-01T10:00:00", "timeZone": "America/Los_Angeles"},
+                "end": {"dateTime": "2027-01-01T11:00:00", "timeZone": "America/Los_Angeles"},
+            },
+            {
+                "id": "explicit-offset-wins",
+                "summary": "Explicit Offset",
+                "start": {"dateTime": "2026-11-01T01:30:00-05:00", "timeZone": "America/New_York"},
+                "end": {"dateTime": "2026-11-01T02:30:00-05:00", "timeZone": "America/New_York"},
+            },
+            {
+                "id": "explicit-offset-ignores-bad-zone",
+                "summary": "Offset Over Bad Zone",
+                "start": {"dateTime": "2027-01-02T09:00:00Z", "timeZone": "Invalid/Zone"},
+                "end": {"dateTime": "2027-01-02T10:00:00Z", "timeZone": "Invalid/Zone"},
+            },
+            {
+                "id": "all-day",
+                "summary": "All Day",
+                "start": {"date": day, "timeZone": "Asia/Kolkata"},
+                "end": {"date": next_day, "timeZone": "Asia/Kolkata"},
+            },
+            {
+                "id": "dst-summer-ny",
+                "summary": "NY Summer",
+                "start": {"dateTime": "2026-07-15T10:00:00", "timeZone": "America/New_York"},
+                "end": {"dateTime": "2026-07-15T11:00:00", "timeZone": "America/New_York"},
+            },
+        ]
+        self.providers.sync("google")
+        self.assertEqual(self.store.sync_states()["google"]["state"], "success")
+        saved = self.store.snapshot()["records"]
+        by_title = {r["title"]: r for r in saved}
+        # 2027-01-02T10:00+05:30 == 2027-01-02T04:30:00.000+00:00
+        self.assertEqual(by_title["Naive IST"]["start"], "2027-01-02T04:30:00.000+00:00")
+        self.assertEqual(by_title["Naive IST"]["end"], "2027-01-02T05:30:00.000+00:00")
+        # 2027-01-01T10:00-08:00 == 2027-01-01T18:00:00.000+00:00 (23:30 IST -> 00:30 IST next day)
+        self.assertEqual(by_title["LA to IST"]["start"], "2027-01-01T18:00:00.000+00:00")
+        self.assertEqual(by_title["LA to IST"]["end"], "2027-01-01T19:00:00.000+00:00")
+        # Explicit offset (-05:00) resolves ambiguous fall-back hour unambiguously (06:30Z).
+        self.assertEqual(by_title["Explicit Offset"]["start"], "2026-11-01T06:30:00.000+00:00")
+        self.assertEqual(by_title["Offset Over Bad Zone"]["start"], "2027-01-02T09:00:00.000+00:00")
+        # All-day stays exact date-only string.
+        self.assertEqual((by_title["All Day"]["start"], by_title["All Day"]["end"]), (day, next_day))
+        # Summer EDT (-04:00): 10:00 EDT == 14:00Z.
+        self.assertEqual(by_title["NY Summer"]["start"], "2026-07-15T14:00:00.000+00:00")
+
+        # 2. Fail-closed cases: missing zone, blank/non-str/unknown zone, DST ambiguous, DST nonexistent, malformed dateTime.
+        bad_cases = (
+            ("missing_zone", {"dateTime": "2027-01-02T10:00:00"}, {"dateTime": "2027-01-02T11:00:00"}),
+            ("blank_zone", {"dateTime": "2027-01-02T10:00:00", "timeZone": "   "}, {"dateTime": "2027-01-02T11:00:00", "timeZone": "   "}),
+            ("non_str_zone", {"dateTime": "2027-01-02T10:00:00", "timeZone": 123}, {"dateTime": "2027-01-02T11:00:00", "timeZone": 123}),
+            ("unknown_zone", {"dateTime": "2027-01-02T10:00:00", "timeZone": "Mars/Olympus"}, {"dateTime": "2027-01-02T11:00:00", "timeZone": "Mars/Olympus"}),
+            ("dst_ambiguous", {"dateTime": "2026-11-01T01:30:00", "timeZone": "America/New_York"}, {"dateTime": "2026-11-01T02:30:00", "timeZone": "America/New_York"}),
+            ("dst_nonexistent", {"dateTime": "2026-03-08T02:30:00", "timeZone": "America/New_York"}, {"dateTime": "2026-03-08T03:30:00", "timeZone": "America/New_York"}),
+            ("date_only_in_datetime", {"dateTime": "2027-01-02", "timeZone": "Asia/Kolkata"}, {"dateTime": "2027-01-03", "timeZone": "Asia/Kolkata"}),
+            ("bad_datetime", {"dateTime": "2027-01-02Tbad", "timeZone": "Asia/Kolkata"}, {"dateTime": "2027-01-02T11:00:00", "timeZone": "Asia/Kolkata"}),
+            ("empty_bounds", {}, {}),
+        )
+        for label, start_obj, end_obj in bad_cases:
+            with self.subTest(case=label):
+                state["events"] = [{"id": f"bad-{label}", "summary": "Bad", "start": start_obj, "end": end_obj}]
+                self.providers.sync("google")
+                self.assertEqual(self.store.sync_states()["google"]["state"], "error")
+                self.assertEqual(self.store.snapshot()["records"], saved)
+
     def test_bennett_sso_redirect_html_body_and_size_limit(self):
         start = (date.today() + timedelta(days=1)).strftime("%Y%m%d")
         ics = (
