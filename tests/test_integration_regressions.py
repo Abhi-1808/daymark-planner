@@ -29,7 +29,7 @@ from backend.connectors.outlook_desktop_worker import (
     handle_request,
     select_account,
 )
-from backend.providers import Providers
+from backend.providers import Providers, graph_due_date
 from backend.store import Store
 
 
@@ -274,7 +274,7 @@ class ClassicOutlookWorkerTests(unittest.TestCase):
 
 
 class MicrosoftTodoTimezoneRegressionTests(unittest.TestCase):
-    """Documents confirmed Graph To Do dueDateTime timezone shift defect."""
+    """Covers Microsoft Graph Prefer header scoping and To Do dueDateTime normalization."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -290,24 +290,139 @@ class MicrosoftTodoTimezoneRegressionTests(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True):
             self.config = Settings()
         self.config.key = Fernet.generate_key().decode()
+        self.config.microsoft_id = "fixture"
+        self.config.microsoft_secret = "fixture"
         self.store = Store(self.config.db)
         self.store.init()
         self.providers = Providers(self.config, self.store)
 
-    def _run_microsoft_feeds(self, access):
+    def _run_microsoft_feeds(self, access, tasks_payload=None, zone_name="Asia/Kolkata"):
         captured_prefer = {}
+        payload = tasks_payload if tasks_payload is not None else [{
+            "id": "todo-1",
+            "title": "Submit lab sheet",
+            "status": "notStarted",
+            "dueDateTime": {"dateTime": "2026-12-19T18:30:00.0000000", "timeZone": "UTC"},
+        }]
 
         def handler(request):
             path = request.url.path
             if path == "/v1.0/me/calendars":
+                captured_prefer["calendars"] = request.headers.get("Prefer")
+                return httpx.Response(200, json={"value": [{"id": "cal-1"}]})
+            if path.endswith("/cal-1/calendarView"):
+                captured_prefer["calendarView"] = request.headers.get("Prefer")
                 return httpx.Response(200, json={"value": []})
             if path == "/v1.0/me/todo/lists":
                 captured_prefer["lists"] = request.headers.get("Prefer")
                 return httpx.Response(200, json={"value": [{"id": "list-1"}]})
             if path.endswith("/list-1/tasks"):
                 captured_prefer["tasks"] = request.headers.get("Prefer")
-                # Represents 2026-12-20 00:00:00 IST converted to UTC by Graph
-                # when Prefer: outlook.timezone="UTC" is sent on the shared client.
+                return httpx.Response(200, json={"value": payload})
+            self.fail(str(request.url))
+
+        transport = httpx.MockTransport(handler)
+        with httpx.Client(transport=transport, headers={"Authorization": "Bearer fixture"}) as client:
+            feeds = self.providers.microsoft_feeds(client, ZoneInfo(zone_name), access)
+        return feeds, captured_prefer
+
+    def test_outlook_prefer_header_is_scoped_to_calendar_requests(self):
+        expected_prefer = 'outlook.timezone="UTC", IdType="ImmutableId"'
+        _, with_cal = self._run_microsoft_feeds({"calendar": True, "tasks": True})
+        self.assertEqual(with_cal["calendars"], expected_prefer)
+        self.assertEqual(with_cal["calendarView"], expected_prefer)
+        self.assertIsNone(with_cal["lists"])
+        self.assertIsNone(with_cal["tasks"])
+
+        _, without_cal = self._run_microsoft_feeds({"calendar": False, "tasks": True})
+        self.assertIsNone(without_cal["lists"])
+        self.assertIsNone(without_cal["tasks"])
+
+    def test_todo_due_datetime_utc_and_zone_normalization_both_connection_modes(self):
+        ist = ZoneInfo("Asia/Kolkata")
+        cases = (
+            ("utc_ist_midnight", {"dateTime": "2026-12-19T18:30:00.0000000", "timeZone": "UTC"}, ist, "2026-12-20"),
+            ("utc_z_offset", {"dateTime": "2026-12-19T18:30:00Z"}, ist, "2026-12-20"),
+            ("iana_ist", {"dateTime": "2026-12-19T23:00:00.0000000", "timeZone": "Asia/Kolkata"}, ist, "2026-12-19"),
+            ("windows_ist", {"dateTime": "2026-12-19T23:00:00.0000000", "timeZone": "India Standard Time"}, ist, "2026-12-19"),
+            ("windows_est_to_ist", {"dateTime": "2026-12-20T00:00:00.0000000", "timeZone": "Eastern Standard Time"}, ist, "2026-12-20"),
+            ("windows_pst_to_ist", {"dateTime": "2026-12-20T20:00:00.0000000", "timeZone": "Pacific Standard Time"}, ist, "2026-12-21"),
+            ("utc_to_new_york", {"dateTime": "2026-12-20T00:00:00.0000000", "timeZone": "UTC"}, ZoneInfo("America/New_York"), "2026-12-19"),
+            ("unknown_zone_fallback", {"dateTime": "2026-12-20T00:00:00.0000000", "timeZone": "Mars/Olympus"}, ist, "2026-12-20"),
+            ("missing_zone_fallback", {"dateTime": "2026-12-20T00:00:00.0000000"}, ist, "2026-12-20"),
+            ("missing_due", None, ist, None),
+            ("empty_dict_due", {}, ist, None),
+            ("null_datetime", {"dateTime": None, "timeZone": "UTC"}, ist, None),
+        )
+        for label, value, zone, expected in cases:
+            with self.subTest(case=label):
+                self.assertEqual(graph_due_date(value, zone), expected)
+
+        for mode_label, access in (
+            ("calendar_plus_tasks", {"calendar": True, "tasks": True}),
+            ("tasks_only", {"calendar": False, "tasks": True}),
+        ):
+            with self.subTest(mode=mode_label):
+                feeds, _ = self._run_microsoft_feeds(access)
+                task = next(iter(feeds["outlook-tasks"].values()))
+                self.assertEqual(task.due, "2026-12-20")
+
+    def test_malformed_due_datetime_raises_and_preserves_previous_snapshot(self):
+        for bad in ("2026-12-20", {"dateTime": ""}, {"dateTime": "not-a-date"}, {"dateTime": 12345}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                graph_due_date(bad, ZoneInfo("Asia/Kolkata"))
+
+        payload = [{
+            "id": "todo-1",
+            "title": "Submit lab sheet",
+            "status": "notStarted",
+            "dueDateTime": {"dateTime": "2026-12-19T18:30:00.0000000", "timeZone": "UTC"},
+        }]
+        token = self.providers.seal({
+            "access_token": "fixture",
+            "refresh_token": "refresh",
+            "expires_at": datetime.now(timezone.utc).timestamp() + 3600,
+            "scope": "Calendars.ReadBasic Tasks.Read",
+        })
+        self.store.connect("microsoft", token)
+
+        def handler(request):
+            path = request.url.path
+            if path == "/v1.0/me/calendars":
+                return httpx.Response(200, json={"value": []})
+            if path == "/v1.0/me/todo/lists":
+                return httpx.Response(200, json={"value": [{"id": "list-1"}]})
+            if path.endswith("/list-1/tasks"):
+                return httpx.Response(200, json={"value": payload})
+            self.fail(str(request.url))
+
+        self.providers.transport = httpx.MockTransport(handler)
+        self.providers.sync("microsoft")
+        first = self.store.snapshot()["records"]
+        self.assertEqual([r["due"] for r in first], ["2026-12-20"])
+
+        # Subsequent sync with malformed dueDateTime fails safely and keeps prior record.
+        payload[0]["dueDateTime"] = {"dateTime": "not-a-timestamp", "timeZone": "UTC"}
+        self.providers.sync("microsoft")
+        self.assertEqual(self.store.sync_states()["microsoft"]["state"], "error")
+        self.assertEqual(self.store.snapshot()["records"], first)
+
+    def test_repeated_sync_does_not_shift_due_date_or_advance_revision(self):
+        token = self.providers.seal({
+            "access_token": "fixture",
+            "refresh_token": "refresh",
+            "expires_at": datetime.now(timezone.utc).timestamp() + 3600,
+            "scope": "Calendars.ReadBasic Tasks.Read",
+        })
+        self.store.connect("microsoft", token)
+
+        def handler(request):
+            path = request.url.path
+            if path == "/v1.0/me/calendars":
+                return httpx.Response(200, json={"value": []})
+            if path == "/v1.0/me/todo/lists":
+                return httpx.Response(200, json={"value": [{"id": "list-1"}]})
+            if path.endswith("/list-1/tasks"):
                 return httpx.Response(200, json={"value": [{
                     "id": "todo-1",
                     "title": "Submit lab sheet",
@@ -316,24 +431,18 @@ class MicrosoftTodoTimezoneRegressionTests(unittest.TestCase):
                 }]})
             self.fail(str(request.url))
 
-        transport = httpx.MockTransport(handler)
-        with httpx.Client(transport=transport, headers={"Authorization": "Bearer fixture"}) as client:
-            feeds = self.providers.microsoft_feeds(client, ZoneInfo("Asia/Kolkata"), access)
-        return feeds, captured_prefer
+        self.providers.transport = httpx.MockTransport(handler)
+        self.providers.sync("microsoft")
+        initial_snapshot = self.store.snapshot()
+        self.assertEqual([r["due"] for r in initial_snapshot["records"]], ["2026-12-20"])
 
-    def test_prefer_header_leaks_from_calendar_fetch_to_todo_fetch(self):
-        _, with_cal = self._run_microsoft_feeds({"calendar": True, "tasks": True})
-        _, without_cal = self._run_microsoft_feeds({"calendar": False, "tasks": True})
-        self.assertEqual(with_cal["tasks"], 'outlook.timezone="UTC", IdType="ImmutableId"')
-        self.assertIsNone(without_cal["tasks"])
-
-    @unittest.expectedFailure
-    def test_todo_due_datetime_utc_converts_to_user_timezone(self):
-        feeds, _ = self._run_microsoft_feeds({"calendar": True, "tasks": True})
-        task = next(iter(feeds["outlook-tasks"].values()))
-        # Expected: 2026-12-19T18:30:00Z in Asia/Kolkata is 2026-12-20.
-        # Actual on main (b062ca5): due[:10] produces "2026-12-19".
-        self.assertEqual(task.due, "2026-12-20")
+        for _ in range(3):
+            self.providers.sync("microsoft")
+            current = self.store.snapshot()
+            self.assertEqual([r["due"] for r in current["records"]], ["2026-12-20"])
+            self.assertEqual(current["revision"], initial_snapshot["revision"])
+            self.assertEqual(self.store.sync_states()["microsoft"]["imported"], 0)
+            self.assertEqual(self.store.sync_states()["microsoft"]["updated"], 0)
 
 
 if __name__ == "__main__":
