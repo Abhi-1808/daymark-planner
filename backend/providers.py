@@ -27,7 +27,7 @@ from .connectors.camo import (
 )
 from .connectors.outlook_desktop import DesktopOutlookError, classic_outlook_installed, desktop_request
 from .connectors.outlook_desktop_worker import bennett_address
-from .models import Record
+from .models import Record, as_day
 from .transfer import bounds, identity, parse_csv, parse_ics, text_value
 
 
@@ -827,24 +827,38 @@ class Providers:
 
 
 def resolve_zone(name, fallback_zone):
-    if not isinstance(name, str) or not name.strip():
+    """Map a Windows or IANA zone name, falling back to fallback_zone.
+
+    Microsoft Graph can emit proprietary or custom labels (such as "Customized
+    Time Zone") absent from Babel's windows_zone_mapping and IANA tzdata.
+    Falling back to the user's Daymark preference zone avoids dropping real
+    deadlines or failing an entire mailbox sync over one unrecognized label,
+    while keeping malformed timestamp strings fail-closed in graph_due_date().
+    """
+    if not isinstance(name, str):
+        return fallback_zone
+    cleaned = name.strip()
+    if not cleaned:
         return fallback_zone
     try:
-        return ZoneInfo(get_global("windows_zone_mapping").get(name, name))
+        return ZoneInfo(get_global("windows_zone_mapping").get(cleaned, cleaned))
     except (ZoneInfoNotFoundError, ValueError, TypeError):
         return fallback_zone
 
 
 def graph_due_date(value, fallback_zone):
-    """Normalize a Microsoft Graph To Do dueDateTime object to a YYYY-MM-DD date string.
+    """Normalize a Microsoft Graph To Do dueDateTime object to a YYYY-MM-DD string.
 
-    Semantics (aligned with parse_ics VTODO DUE handling in backend/transfer.py):
-    - None or missing dateTime returns None.
-    - Non-dict dueDateTime or malformed/empty dateTime raises ValueError so sync fails
-      safely and preserves the previous snapshot.
-    - Offsets/Z convert directly to fallback_zone; naive values are interpreted in
-      dueDateTime.timeZone (Windows or IANA, falling back to fallback_zone when absent
-      or unknown) and converted to fallback_zone before taking the calendar date.
+    Distinguishes date-only calendar values from instant-based timestamps
+    (aligned with backend/models.py::canonical and parse_ics VTODO DUE):
+    - None, {}, or {"dateTime": None} returns None.
+    - Non-dict dueDateTime, empty/non-string dateTime, or malformed values raise
+      ValueError so Providers.sync() aborts safely and preserves prior snapshots.
+    - Date-only strings (exact YYYY-MM-DD, no "T" time component) represent a
+      calendar date and are returned directly without timezone conversion.
+    - Instant timestamps (containing "T") convert to fallback_zone before taking
+      .date().isoformat(). Explicit offsets/Z convert directly; naive instants
+      are interpreted in dueDateTime.timeZone via resolve_zone().
     """
     if value is None:
         return None
@@ -855,7 +869,12 @@ def graph_due_date(value, fallback_zone):
         return None
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError("Invalid To Do dueDateTime timestamp")
-    instant = datetime.fromisoformat(raw.strip())
+    text = raw.strip()
+    if len(text) == 10:
+        return as_day(text).isoformat()
+    if "T" not in text:
+        raise ValueError("Invalid To Do dueDateTime timestamp")
+    instant = datetime.fromisoformat(text)
     if instant.tzinfo is None:
         instant = instant.replace(tzinfo=resolve_zone(value.get("timeZone"), fallback_zone))
     return instant.astimezone(fallback_zone).date().isoformat()

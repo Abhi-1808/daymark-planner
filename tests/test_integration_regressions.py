@@ -340,15 +340,21 @@ class MicrosoftTodoTimezoneRegressionTests(unittest.TestCase):
 
     def test_todo_due_datetime_utc_and_zone_normalization_both_connection_modes(self):
         ist = ZoneInfo("Asia/Kolkata")
+        ny = ZoneInfo("America/New_York")
         cases = (
             ("utc_ist_midnight", {"dateTime": "2026-12-19T18:30:00.0000000", "timeZone": "UTC"}, ist, "2026-12-20"),
             ("utc_z_offset", {"dateTime": "2026-12-19T18:30:00Z"}, ist, "2026-12-20"),
             ("iana_ist", {"dateTime": "2026-12-19T23:00:00.0000000", "timeZone": "Asia/Kolkata"}, ist, "2026-12-19"),
             ("windows_ist", {"dateTime": "2026-12-19T23:00:00.0000000", "timeZone": "India Standard Time"}, ist, "2026-12-19"),
+            ("windows_ist_padded", {"dateTime": "2026-12-20T00:00:00.0000000", "timeZone": " India Standard Time "}, ny, "2026-12-19"),
             ("windows_est_to_ist", {"dateTime": "2026-12-20T00:00:00.0000000", "timeZone": "Eastern Standard Time"}, ist, "2026-12-20"),
             ("windows_pst_to_ist", {"dateTime": "2026-12-20T20:00:00.0000000", "timeZone": "Pacific Standard Time"}, ist, "2026-12-21"),
-            ("utc_to_new_york", {"dateTime": "2026-12-20T00:00:00.0000000", "timeZone": "UTC"}, ZoneInfo("America/New_York"), "2026-12-19"),
-            ("unknown_zone_fallback", {"dateTime": "2026-12-20T00:00:00.0000000", "timeZone": "Mars/Olympus"}, ist, "2026-12-20"),
+            ("utc_instant_to_new_york", {"dateTime": "2026-12-20T00:00:00.0000000", "timeZone": "UTC"}, ny, "2026-12-19"),
+            ("date_only_ist", {"dateTime": "2026-12-20"}, ist, "2026-12-20"),
+            ("date_only_utc_not_shifted_ny", {"dateTime": "2026-12-20", "timeZone": "UTC"}, ny, "2026-12-20"),
+            ("date_only_est_not_shifted_ist", {"dateTime": "2026-12-20", "timeZone": "Eastern Standard Time"}, ist, "2026-12-20"),
+            ("unknown_zone_fallback_ist", {"dateTime": "2026-12-20T23:30:00.0000000", "timeZone": "Mars/Olympus"}, ist, "2026-12-20"),
+            ("custom_zone_fallback_ny", {"dateTime": "2026-12-20T23:30:00.0000000", "timeZone": "Customized Time Zone"}, ny, "2026-12-20"),
             ("missing_zone_fallback", {"dateTime": "2026-12-20T00:00:00.0000000"}, ist, "2026-12-20"),
             ("missing_due", None, ist, None),
             ("empty_dict_due", {}, ist, None),
@@ -368,7 +374,16 @@ class MicrosoftTodoTimezoneRegressionTests(unittest.TestCase):
                 self.assertEqual(task.due, "2026-12-20")
 
     def test_malformed_due_datetime_raises_and_preserves_previous_snapshot(self):
-        for bad in ("2026-12-20", {"dateTime": ""}, {"dateTime": "not-a-date"}, {"dateTime": 12345}):
+        for bad in (
+            "2026-12-20",
+            {"dateTime": ""},
+            {"dateTime": "not-a-date"},
+            {"dateTime": "not-a-date", "timeZone": "Mars/Olympus"},
+            {"dateTime": "2026-02-30"},
+            {"dateTime": "20261220"},
+            {"dateTime": "2026-12-20 00:00:00"},
+            {"dateTime": 12345},
+        ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 graph_due_date(bad, ZoneInfo("Asia/Kolkata"))
 
