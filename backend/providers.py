@@ -563,20 +563,34 @@ class Providers:
                     raise ProviderError("Classic Outlook returned incomplete email headers.")
                 return [_format_mail_header(item) for item in snapshot["messages"]]
 
-            prior = self.store.sync_states().get(provider) or {}
-            prior_state = prior.get("state") or "idle"
-            if prior_state == "running":
-                prior_state = "idle"
-            prior_error = prior.get("error")
+            prior = self.store.sync_states().get(provider)
+            if prior is not None and prior.get("state") == "running":
+                prior = None
             attempt = self.store.begin_sync(provider, expected_token=encrypted)
             if attempt is None:
                 raise ProviderError("An Outlook refresh is already running. Try again shortly.")
             updated = encrypted
+
+            def finalize_mail(needs_sign_in_error=None):
+                if needs_sign_in_error is not None:
+                    committed = self.store.finish_sync(
+                        provider, encrypted, updated, {}, None, needs_sign_in_error,
+                        state="needs_sign_in", attempt=attempt,
+                    )
+                    return committed is not None
+                committed = self.store.finish_sync(
+                    provider, encrypted, updated, {}, None, connection["error"], attempt=attempt,
+                )
+                if committed is None:
+                    return False
+                self.store.restore_sync_state(provider, prior, attempt=attempt)
+                return True
+
             try:
                 token, updated = self.access_token(provider, encrypted)
                 if not self.microsoft_access(token)["mail"]:
-                    self.store.finish_sync(provider, encrypted, updated, {}, None, connection["error"], attempt=attempt)
-                    self.store.mark_sync(provider, prior_state, prior_error, attempt=attempt)
+                    if not finalize_mail():
+                        raise ProviderError("The Outlook connection changed. Try again.")
                     raise ProviderError("Reconnect Microsoft and approve email header access.")
                 url = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages"
                 params = {"$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc"}
@@ -601,31 +615,28 @@ class Providers:
                 if not isinstance(messages, list):
                     raise ProviderError("Outlook returned incomplete email headers.")
                 formatted = [_format_mail_header(item) for item in messages]
-                if self.store.finish_sync(
-                    provider, encrypted, updated, {}, None, connection["error"], attempt=attempt
-                ) is None:
+                if not finalize_mail():
                     raise ProviderError("The Outlook connection changed. Try again.")
-                self.store.mark_sync(provider, prior_state, prior_error, attempt=attempt)
                 return formatted
             except ProviderError as error:
                 if error.needs_sign_in:
-                    self.store.finish_sync(
-                        provider, encrypted, updated, {}, None, str(error), state="needs_sign_in", attempt=attempt
-                    )
-                else:
-                    self.store.mark_sync(provider, prior_state, prior_error, attempt=attempt)
+                    if not finalize_mail(str(error)):
+                        raise ProviderError("The Outlook connection changed. Try again.") from None
+                elif not finalize_mail():
+                    raise ProviderError("The Outlook connection changed. Try again.") from None
                 raise
             except httpx.HTTPStatusError as error:
                 if is_resource_auth_failure(error):
                     message = "Provider authorization failed. Reconnect the account to continue syncing."
-                    self.store.finish_sync(
-                        provider, encrypted, updated, {}, None, message, state="needs_sign_in", attempt=attempt
-                    )
+                    if not finalize_mail(message):
+                        raise ProviderError("The Outlook connection changed. Try again.") from None
                     raise ProviderError(message, needs_sign_in=True) from None
-                self.store.mark_sync(provider, prior_state, prior_error, attempt=attempt)
+                if not finalize_mail():
+                    raise ProviderError("The Outlook connection changed. Try again.") from None
                 raise
             except Exception:
-                self.store.mark_sync(provider, prior_state, prior_error, attempt=attempt)
+                if not finalize_mail():
+                    raise ProviderError("The Outlook connection changed. Try again.") from None
                 raise
 
     def should_skip_automatic(self, provider):
@@ -905,7 +916,7 @@ class _PlainTextExtractor(HTMLParser):
             self._parts.append(data)
 
     def get_text(self):
-        lines = [re.sub(r"[ \t]+", " ", line).strip() for line in "".join(self._parts).splitlines()]
+        lines = [re.sub(r"[ \t\xa0]+", " ", line).strip() for line in "".join(self._parts).splitlines()]
         collapsed = "\n".join(line for line in lines if line)
         return text_value(collapsed, 10000)
 
