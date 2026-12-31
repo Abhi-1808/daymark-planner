@@ -27,7 +27,7 @@ from .connectors.camo import (
 )
 from .connectors.outlook_desktop import DesktopOutlookError, classic_outlook_installed, desktop_request
 from .connectors.outlook_desktop_worker import bennett_address
-from .models import Record
+from .models import Record, as_day
 from .transfer import bounds, identity, parse_csv, parse_ics, text_value
 
 
@@ -327,7 +327,12 @@ class Providers:
                 feeds, payload = self.desktop_outlook_snapshot(zone, requested)
                 feeds.setdefault("outlook-tasks", {})
                 if self.cipher is None:
-                    self.cipher = Fernet(local_token_key(self.key_path))
+                    try:
+                        self.cipher = Fernet(local_token_key(self.key_path))
+                    except (OSError, ValueError):
+                        raise ProviderError(
+                            "Daymark could not access its local encryption key. Your previous data is still available."
+                        ) from None
                 counts = self.store.install_provider_snapshot(
                     "microsoft", previous["token"] if previous else None,
                     "desktop:" + self.seal(payload), feeds, datetime.now(timezone.utc).isoformat(),
@@ -695,11 +700,11 @@ class Providers:
         return parse_ics(bytes(payload), zone, "bennett-lms")
 
     @staticmethod
-    def pages(client, url, params=None, item_key="items", expected_kind=None):
+    def pages(client, url, params=None, item_key="items", expected_kind=None, headers=None):
         host = urlsplit(url).netloc
         seen = set()
         for _ in range(100):
-            response = client.get(url, params=params)
+            response = client.get(url, params=params, headers=headers)
             response.raise_for_status()
             payload = response.json()
             if str(response.request.url) in seen:
@@ -778,15 +783,16 @@ class Providers:
     def microsoft(self, client, zone):
         start, end = bounds(zone)
         base = "https://graph.microsoft.com/v1.0"
-        client.headers["Prefer"] = 'outlook.timezone="UTC", IdType="ImmutableId"'
+        # Pass Outlook-specific Prefer headers per request so they never leak into To Do calls.
+        outlook_headers = {"Prefer": 'outlook.timezone="UTC", IdType="ImmutableId"'}
         outlook = {}
-        calendars = self.pages(client, f"{base}/me/calendars", {"$select": "id"}, item_key="value")
+        calendars = self.pages(client, f"{base}/me/calendars", {"$select": "id"}, item_key="value", headers=outlook_headers)
         for calendar in calendars:
             calendar_id = quote(calendar["id"], safe="")
             events = self.pages(client, f"{base}/me/calendars/{calendar_id}/calendarView", {
                 "startDateTime": start.isoformat(), "endDateTime": end.isoformat(), "$top": 200,
                 "$select": "id,subject,start,end,location,isAllDay,isCancelled,showAs,originalStartTimeZone,originalEndTimeZone",
-            }, item_key="value")
+            }, item_key="value", headers=outlook_headers)
             for event in events:
                 if event.get("isCancelled"):
                     continue
@@ -802,22 +808,76 @@ class Providers:
         if not (access["calendar"] or access["tasks"]):
             raise ProviderError("Reconnect Microsoft and allow Calendar or To Do access.", needs_sign_in=True)
         feeds = self.microsoft(client, zone) if access["calendar"] else {"outlook": {}}
-        feeds["outlook-tasks"] = self.microsoft_tasks(client) if access["tasks"] else {}
+        feeds["outlook-tasks"] = self.microsoft_tasks(client, zone) if access["tasks"] else {}
         return feeds
 
-    def microsoft_tasks(self, client):
+    def microsoft_tasks(self, client, zone):
         base = "https://graph.microsoft.com/v1.0/me/todo/lists"
         tasks = {}
         for task_list in self.pages(client, base, item_key="value"):
             list_id = quote(task_list["id"], safe="")
             for task in self.pages(client, f"{base}/{list_id}/tasks", {"$top": 100}, item_key="value"):
-                due = (task.get("dueDateTime") or {}).get("dateTime")
                 tasks[identity(list_id, task["id"])] = Record(
                     kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
                     notes=text_value((task.get("body") or {}).get("content"), 10000),
-                    due=due[:10] if due else None, done=task.get("status") == "completed",
+                    due=graph_due_date(task.get("dueDateTime"), zone),
+                    done=task.get("status") == "completed",
                 )
         return tasks
+
+
+def resolve_zone(name, fallback_zone):
+    """Map a Windows or IANA zone name, falling back to fallback_zone.
+
+    Microsoft Graph can emit proprietary or custom labels (such as "Customized
+    Time Zone") absent from Babel's windows_zone_mapping and IANA tzdata.
+    Falling back to the user's Daymark preference zone avoids dropping real
+    deadlines or failing an entire mailbox sync over one unrecognized label,
+    while keeping malformed timestamp strings fail-closed in graph_due_date().
+    """
+    if not isinstance(name, str):
+        return fallback_zone
+    cleaned = name.strip()
+    if not cleaned:
+        return fallback_zone
+    try:
+        return ZoneInfo(get_global("windows_zone_mapping").get(cleaned, cleaned))
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return fallback_zone
+
+
+def graph_due_date(value, fallback_zone):
+    """Normalize a Microsoft Graph To Do dueDateTime object to a YYYY-MM-DD string.
+
+    Distinguishes date-only calendar values from instant-based timestamps
+    (aligned with backend/models.py::canonical and parse_ics VTODO DUE):
+    - None, {}, or {"dateTime": None} returns None.
+    - Non-dict dueDateTime, empty/non-string dateTime, or malformed values raise
+      ValueError so Providers.sync() aborts safely and preserves prior snapshots.
+    - Date-only strings (exact YYYY-MM-DD, no "T" time component) represent a
+      calendar date and are returned directly without timezone conversion.
+    - Instant timestamps (containing "T") convert to fallback_zone before taking
+      .date().isoformat(). Explicit offsets/Z convert directly; naive instants
+      are interpreted in dueDateTime.timeZone via resolve_zone().
+    """
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("Invalid To Do dueDateTime")
+    raw = value.get("dateTime")
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("Invalid To Do dueDateTime timestamp")
+    text = raw.strip()
+    if len(text) == 10:
+        return as_day(text).isoformat()
+    if "T" not in text:
+        raise ValueError("Invalid To Do dueDateTime timestamp")
+    instant = datetime.fromisoformat(text)
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=resolve_zone(value.get("timeZone"), fallback_zone))
+    return instant.astimezone(fallback_zone).date().isoformat()
 
 
 def graph_time(value, all_day, original_zone, fallback_zone):
@@ -825,11 +885,7 @@ def graph_time(value, all_day, original_zone, fallback_zone):
     if not instant.tzinfo:
         instant = instant.replace(tzinfo=timezone.utc)
     if all_day:
-        try:
-            zone = ZoneInfo(get_global("windows_zone_mapping").get(original_zone, original_zone))
-        except (ZoneInfoNotFoundError, ValueError, TypeError):
-            zone = fallback_zone
-        return instant.astimezone(zone).date().isoformat()
+        return instant.astimezone(resolve_zone(original_zone, fallback_zone)).date().isoformat()
     return instant.isoformat()
 
 
