@@ -203,6 +203,7 @@ small, .small { font-size: 12px; }
 .calendar-filters { display: grid; padding: 13px 16px; gap: 11px; background: var(--quiet); border-bottom: 1px solid var(--line); font-size: 12px; }
 .filter-options { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 7px; }
 .month-scroll, .timeline-overflow { overflow-x: auto; }
+.month-scroll-cue { display: none; margin: 0; padding: 6px 12px; background: var(--quiet); border-bottom: 1px solid var(--line); }
 .month-grid { min-width: 540px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekday { text-align: center; padding: 9px 3px; color: var(--muted); background: var(--quiet); font-size: 11px; border-bottom: 1px solid var(--line); }
 .month-cell { min-height: 91px; min-width: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 5px; display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
@@ -315,7 +316,7 @@ progress { width: 100%; accent-color: var(--accent); }
 .provider-camu-form { flex-basis: 100%; margin-top: 4px; }
 .provider:first-child { padding-top: 2px; }
 .provider:last-child { border-bottom: 0; padding-bottom: 0; }
-.provider-description { flex: 1; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.provider-description { flex: 1 1 220px; display: grid; gap: 4px; min-width: min(220px, 100%); overflow-wrap: break-word; }
 .provider-description strong { font-size: 13px; }
 .provider-description span { color: var(--muted); font-size: 11px; }
 .field { display: grid; gap: 5px; min-width: 0; }
@@ -328,7 +329,7 @@ input[type=checkbox]:disabled { opacity: .65; }
 textarea { resize: vertical; }
 .check-label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.dialog { padding: 0; max-width: min(540px, calc(100vw - 28px)); width: 100%; max-height: calc(100dvh - 36px); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 65px var(--shadow-color); color: var(--ink); background: var(--solid); }
+.dialog { padding: 0; max-width: min(540px, calc(100vw - 28px)); width: 100%; max-height: calc(100dvh - 36px); scroll-padding-bottom: 20px; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 65px var(--shadow-color); color: var(--ink); background: var(--solid); }
 .dialog::backdrop { background: #070d1c80; }
 .dialog-inner { display: grid; }
 .dialog-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--solid); border-bottom: 1px solid var(--line); }
@@ -398,6 +399,9 @@ textarea { resize: vertical; }
   .bottom-nav a.active { color: var(--accent); font-weight: 700; }
   .toast { bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
+@media (max-width: 640px) {
+  .month-scroll-cue { display: block; }
+}
 @media (max-width: 520px) {
   .content { padding-left: 12px; padding-right: 12px; }
   .topbar { padding: 0 12px; gap: 6px; }
@@ -422,7 +426,6 @@ textarea { resize: vertical; }
   .tabs button { font-size: 12px; }
   .inset { padding: 14px 12px; }
   .task-row > .small { display: none; }
-  .provider-description { flex-basis: 65%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; }

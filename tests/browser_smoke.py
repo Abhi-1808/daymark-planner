@@ -675,6 +675,68 @@ def a11y_dialogs(browser, url):
         context.close()
 
 
+def a11y_responsive_settings(browser, url):
+    """A11Y-02 (#27): connector reflow at high zoom, distinct Sync button names, mobile Calendar cue."""
+    def enter_workspace(page, route):
+        page.goto(f"{url}/#{route}")
+        open_btn = page.get_by_role("button", name="Open calendar", exact=True)
+        skip = page.get_by_role("button", name="Skip for now")
+        nav_link = page.get_by_role("link", name=route.capitalize(), exact=True)
+        expect(open_btn.or_(skip).or_(nav_link).first).to_be_visible()
+        if open_btn.is_visible():
+            open_btn.click()
+            expect(skip.or_(nav_link).first).to_be_visible()
+        if skip.is_visible():
+            skip.click()
+        page.get_by_role("link", name=route.capitalize(), exact=True).click()
+
+    def mock_connected(page):
+        def fulfill(route):
+            resp = route.fetch()
+            data = resp.json()
+            stamp = "2027-01-01T02:41:00+05:30"
+            data["connections"] = {
+                "google": {"available": True, "configured": True, "connected": True, "synced": stamp, "totals": {"event": 3, "task": 1}},
+                "microsoft": {"available": True, "configured": True, "connected": True, "synced": stamp, "graph_available": False, "desktop": {"supported": True, "installed": True}, "totals": {"event": 2}},
+                "bennett": {"available": True, "configured": True, "connected": True, "browser": True, "synced": stamp, "totals": {"event": 0}},
+                "camu": {"available": False, "configured": False, "connected": False},
+            }
+            route.fulfill(response=resp, json=data)
+        page.route("**/api/workspace", fulfill)
+
+    # 1. Connected Settings at 768x520, 640x480 (~200% zoom), and 1366x900 (dark + light).
+    for vw, vh, scheme, min_width in ((768, 520, "dark", 200), (640, 480, "dark", 200), (640, 480, "light", 200), (1366, 900, "dark", 400)):
+        ctx = browser.new_context(viewport={"width": vw, "height": vh}, color_scheme=scheme)
+        page = ctx.new_page()
+        try:
+            mock_connected(page)
+            enter_workspace(page, "settings")
+            # Distinct accessible names for each connected Sync now button + keyboard focusability.
+            for label in ("Sync Google Calendar and Tasks now", "Sync Microsoft Outlook now", "Sync Bennett LMS now"):
+                btn = page.get_by_role("button", name=label, exact=True)
+                expect(btn).to_be_visible()
+                if vw == 640 and scheme == "dark":
+                    btn.focus()
+                    expect(btn).to_be_focused()
+            widths = page.evaluate("""() => [...document.querySelectorAll('.provider-description')].map(el => Math.round(el.getBoundingClientRect().width))""")
+            assert widths and min(widths) >= min_width, f"{vw}x{vh} {scheme} narrow provider descriptions: {widths}"
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), f"{vw}x{vh} horizontal overflow"
+        finally:
+            ctx.close()
+
+    # 2. Mobile Calendar 400x661 month view: scroll cue visible and all 7 weekdays remain accessible.
+    ctx = browser.new_context(viewport={"width": 400, "height": 661}, color_scheme="dark")
+    page = ctx.new_page()
+    try:
+        enter_workspace(page, "calendar")
+        page.get_by_role("button", name="month", exact=True).click()
+        expect(page.locator(".month-scroll-cue")).to_be_visible()
+        for day_name in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"):
+            expect(page.locator(".weekday").filter(has_text=day_name)).to_have_count(1)
+    finally:
+        ctx.close()
+
+
 def main():
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         raise SystemExit("Build the frontend before running the browser smoke test.")
@@ -685,6 +747,7 @@ def main():
             school_windows(browser)
             with serve() as url:
                 a11y_dialogs(browser, url)
+                a11y_responsive_settings(browser, url)
                 exercise(browser, url)
                 mobile(browser, url)
             with serve() as url:
