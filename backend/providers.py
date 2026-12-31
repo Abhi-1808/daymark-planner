@@ -855,7 +855,7 @@ class Providers:
                 raise ProviderError("Google returned a task list without an identifier.")
             list_id = quote(raw_list_id, safe="")
             for task in self.pages(client, f"https://tasks.googleapis.com/tasks/v1/lists/{list_id}/tasks", {
-                "maxResults": 100, "showCompleted": "true", "showHidden": "true",
+                "maxResults": 100, "showCompleted": "true", "showHidden": "true", "showAssigned": "true",
             }, expected_kind="tasks#tasks"):
                 if not isinstance(task, dict) or not isinstance(task.get("id"), str) or not task["id"].strip():
                     raise ProviderError("Google returned a task without an identifier.")
