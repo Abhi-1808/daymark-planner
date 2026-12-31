@@ -96,7 +96,7 @@ class Batch2ReliabilityTests(unittest.TestCase):
                 with httpx.Client(transport=transport) as client, self.assertRaisesRegex(ProviderError, "conflicting pagination"):
                     list(self.providers.pages(client, "https://graph.microsoft.com/v1.0/me/calendars", item_key="value"))
 
-        for cursor in (42, False, 0, "", "   ", [], {}):
+        for cursor in (42, False, 0, "   ", [], {}):
             with self.subTest(cursor=cursor):
                 transport = httpx.MockTransport(
                     lambda _req, c=cursor: httpx.Response(200, json={"items": [], "nextPageToken": c})
@@ -104,7 +104,9 @@ class Batch2ReliabilityTests(unittest.TestCase):
                 with httpx.Client(transport=transport) as client, self.assertRaisesRegex(ProviderError, "pagination cursor"):
                     list(self.providers.pages(client, "https://www.googleapis.com/calendar/v3/users/me/calendarList"))
 
-        # Documented terminal values (absent key or explicit JSON null) terminate cleanly.
+        # Documented terminal values:
+        # - Microsoft Graph @odata.nextLink: absent key or JSON null ("" remains invalid above).
+        # - Google API nextPageToken: absent key, JSON null, or empty string "".
         for terminal in ({}, {"@odata.nextLink": None}):
             with self.subTest(ms_terminal=terminal):
                 transport = httpx.MockTransport(
@@ -115,7 +117,7 @@ class Batch2ReliabilityTests(unittest.TestCase):
                         list(self.providers.pages(client, "https://graph.microsoft.com/v1.0/me/calendars", item_key="value")),
                         [{"id": "1"}],
                     )
-        for terminal in ({}, {"nextPageToken": None}):
+        for terminal in ({}, {"nextPageToken": None}, {"nextPageToken": ""}):
             with self.subTest(google_terminal=terminal):
                 transport = httpx.MockTransport(
                     lambda _req, extra=terminal: httpx.Response(200, json={"items": [{"id": "1"}], **extra})
@@ -194,7 +196,7 @@ class Batch2ReliabilityTests(unittest.TestCase):
         g_saved = [r for r in self.store.snapshot()["records"] if r["source"] == "google-calendar"]
         self.assertEqual({r["title"] for r in g_saved}, {"G 1", "G 2"})
 
-        for bad_cursor in (False, 0, "", [], {}):
+        for bad_cursor in (False, 0, "   ", [], {}):
             with self.subTest(provider="google", bad_cursor=bad_cursor):
                 def broken_google(request, cursor=bad_cursor):
                     if request.url.path.endswith("/calendarList"):
@@ -212,6 +214,26 @@ class Batch2ReliabilityTests(unittest.TestCase):
                 self.assertEqual(self.store.sync_states()["google"]["state"], "error")
                 current_g = [r for r in self.store.snapshot()["records"] if r["source"] == "google-calendar"]
                 self.assertEqual(current_g, g_saved)
+
+        # Valid empty string nextPageToken terminates Google pagination cleanly (AIP-158).
+        def empty_cursor_google(request):
+            if request.url.path.endswith("/calendarList"):
+                return httpx.Response(200, json={"kind": "calendar#calendarList", "items": [{"id": "primary"}]})
+            if request.url.path.endswith("/events"):
+                return httpx.Response(200, json={
+                    "kind": "calendar#events",
+                    "items": [{"id": "g-only", "summary": "G Only", "start": {"date": day}, "end": {"date": next_day}}],
+                    "nextPageToken": "",
+                })
+            return httpx.Response(200, json={"kind": "tasks#taskLists", "items": []})
+
+        self.providers.transport = httpx.MockTransport(empty_cursor_google)
+        self.providers.sync("google")
+        self.assertEqual(self.store.sync_states()["google"]["state"], "success")
+        self.assertEqual(
+            [r["title"] for r in self.store.snapshot()["records"] if r["source"] == "google-calendar"],
+            ["G Only"],
+        )
 
     def test_pages_rejects_repeated_page_and_page_limit(self):
         repeated = httpx.MockTransport(

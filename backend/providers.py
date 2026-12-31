@@ -722,8 +722,9 @@ class Providers:
                     or not isinstance(payload.get(item_key, []), list)):
                 raise ProviderError("Provider returned an incomplete list. Your previous data is still available.")
             yield from payload.get(item_key, [])
-            # Only absent keys or JSON null terminate pagination. Any other value
-            # (including falsy false, 0, "", [], {}) is malformed and must fail closed.
+            # Microsoft Graph @odata.nextLink terminates only when absent or JSON null;
+            # any other non-URL value (including "") fails closed.
+            # Google API nextPageToken additionally treats "" as a valid terminal value.
             next_link = payload.get("@odata.nextLink")
             next_token = payload.get("nextPageToken")
             if next_link is not None and next_token is not None:
@@ -737,7 +738,11 @@ class Providers:
                     raise ProviderError("Provider returned an invalid pagination URL.")
                 url, params = next_link, None
             elif next_token is not None:
-                if not isinstance(next_token, str) or not next_token.strip():
+                if not isinstance(next_token, str):
+                    raise ProviderError("Provider returned an invalid pagination cursor.")
+                if next_token == "":
+                    return
+                if not next_token.strip():
                     raise ProviderError("Provider returned an invalid pagination cursor.")
                 params = {**(params or {}), "pageToken": next_token}
             else:
