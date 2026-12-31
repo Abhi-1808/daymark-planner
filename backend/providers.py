@@ -744,7 +744,9 @@ class Providers:
                 raise ProviderError("Bennett rejected the calendar subscription. Sign in to Bennett again.", needs_sign_in=True)
             if response.is_redirect:
                 target = urlsplit(response.headers.get("location", ""))
-                if (not target.netloc or (target.scheme, target.netloc) == ("https", "lms.bennett.edu.in")) and target.path.startswith("/login/"):
+                same_site_login = (not target.netloc or (target.scheme, target.netloc.lower()) == ("https", "lms.bennett.edu.in")) and target.path.startswith("/login/")
+                sso_login = (target.scheme, target.netloc.lower()) == ("https", "login.microsoftonline.com")
+                if same_site_login or sso_login:
                     raise ProviderError("Bennett needs a new calendar subscription. Sign in to Bennett again.", needs_sign_in=True)
             response.raise_for_status()
             if "text/html" in response.headers.get("content-type", "").lower():
@@ -754,11 +756,15 @@ class Providers:
                 payload.extend(chunk)
                 if len(payload) > 2_000_000:
                     raise ProviderError("The Bennett calendar exceeds 2 MB.")
-        return parse_ics(bytes(payload), zone, "bennett-lms")
+        raw = bytes(payload)
+        head = raw[:512].removeprefix(b"\xef\xbb\xbf").lstrip().lower()
+        if head.startswith((b"<!doctype html", b"<html", b"<head", b"<body")):
+            raise ProviderError("Bennett returned a web page instead of a calendar. Refresh or reconnect Bennett.")
+        return parse_ics(raw, zone, "bennett-lms")
 
     @staticmethod
     def pages(client, url, params=None, item_key="items", expected_kind=None, headers=None):
-        host = urlsplit(url).netloc
+        host = urlsplit(url).netloc.lower()
         seen = set()
         for _ in range(100):
             response = client.get(url, params=params, headers=headers)
@@ -773,15 +779,29 @@ class Providers:
                     or not isinstance(payload.get(item_key, []), list)):
                 raise ProviderError("Provider returned an incomplete list. Your previous data is still available.")
             yield from payload.get(item_key, [])
-            if payload.get("@odata.nextLink"):
-                url, params = payload["@odata.nextLink"], None
-                target = urlsplit(url)
-                if target.scheme != "https" or target.netloc != host:
+            # Microsoft Graph @odata.nextLink terminates only when absent or JSON null;
+            # any other non-URL value (including "") fails closed.
+            # Google API nextPageToken additionally treats "" as a valid terminal value.
+            next_link = payload.get("@odata.nextLink")
+            next_token = payload.get("nextPageToken")
+            if next_link is not None and next_token is not None:
+                raise ProviderError("Provider returned conflicting pagination fields.")
+            if next_link is not None:
+                if not isinstance(next_link, str) or not next_link or any(ch.isspace() for ch in next_link):
                     raise ProviderError("Provider returned an invalid pagination URL.")
-            elif payload.get("nextPageToken"):
-                if not isinstance(payload["nextPageToken"], str):
+                target = urlsplit(next_link)
+                if (target.scheme != "https" or target.netloc.lower() != host
+                        or target.username or target.password or target.fragment):
+                    raise ProviderError("Provider returned an invalid pagination URL.")
+                url, params = next_link, None
+            elif next_token is not None:
+                if not isinstance(next_token, str):
                     raise ProviderError("Provider returned an invalid pagination cursor.")
-                params = {**(params or {}), "pageToken": payload["nextPageToken"]}
+                if next_token == "":
+                    return
+                if not next_token.strip():
+                    raise ProviderError("Provider returned an invalid pagination cursor.")
+                params = {**(params or {}), "pageToken": next_token}
             else:
                 return
         raise ProviderError("Provider returned too many pages. No changes were applied.")
@@ -803,14 +823,21 @@ class Providers:
                      if list_calendars else [{"id": "primary"}])
         events = {}
         for calendar in calendars:
-            calendar_id = quote(calendar["id"], safe="")
+            raw_cal_id = calendar.get("id") if isinstance(calendar, dict) else None
+            if not isinstance(raw_cal_id, str) or not raw_cal_id.strip():
+                raise ProviderError("Google returned a calendar without an identifier.")
+            calendar_id = quote(raw_cal_id, safe="")
             for event in self.pages(client, f"{api}/calendars/{calendar_id}/events", {
                 "timeMin": start.isoformat(), "timeMax": end.isoformat(),
                 "singleEvents": "true", "maxResults": 2500,
             }, expected_kind="calendar#events"):
+                if not isinstance(event, dict) or not isinstance(event.get("id"), str) or not event["id"].strip():
+                    raise ProviderError("Google returned an event without an identifier.")
                 if event.get("status") == "cancelled":
                     continue
-                first, last = event["start"], event["end"]
+                first, last = event.get("start"), event.get("end")
+                if not isinstance(first, dict) or not isinstance(last, dict):
+                    raise ProviderError("Google returned an event with missing dates.")
                 events[identity(calendar_id, event["id"])] = event_record(
                     event.get("summary"), first.get("dateTime", first.get("date")),
                     last.get("dateTime", last.get("date")), event.get("location"),
@@ -823,16 +850,21 @@ class Providers:
                                 expected_kind="tasks#taskLists")
         tasks = {}
         for task_list in task_lists:
-            list_id = quote(task_list["id"], safe="")
+            raw_list_id = task_list.get("id") if isinstance(task_list, dict) else None
+            if not isinstance(raw_list_id, str) or not raw_list_id.strip():
+                raise ProviderError("Google returned a task list without an identifier.")
+            list_id = quote(raw_list_id, safe="")
             for task in self.pages(client, f"https://tasks.googleapis.com/tasks/v1/lists/{list_id}/tasks", {
                 "maxResults": 100, "showCompleted": "true", "showHidden": "true",
             }, expected_kind="tasks#tasks"):
+                if not isinstance(task, dict) or not isinstance(task.get("id"), str) or not task["id"].strip():
+                    raise ProviderError("Google returned a task without an identifier.")
                 if task.get("deleted"):
                     continue
                 tasks[identity(list_id, task["id"])] = Record(
                     kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
                     notes=text_value(task.get("notes"), 10000),
-                    due=task["due"][:10] if task.get("due") else None,
+                    due=google_due_date(task.get("due")),
                     done=task.get("status") == "completed",
                 )
         return tasks
@@ -881,6 +913,25 @@ class Providers:
                     done=task.get("status") == "completed",
                 )
         return tasks
+
+
+def google_due_date(value):
+    """Validate a Google Tasks RFC 3339 due string and return YYYY-MM-DD or None.
+
+    Google Tasks discards the time component and encodes date-only deadlines as
+    midnight UTC (YYYY-MM-DDT00:00:00.000Z), so the date component is preserved
+    after strict parsing. Malformed or non-string values fail closed.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Invalid Google task due date")
+    text = value.strip()
+    if len(text) == 10:
+        return as_day(text).isoformat()
+    if "T" not in text:
+        raise ValueError("Invalid Google task due date")
+    return datetime.fromisoformat(text).date().isoformat()
 
 
 class _PlainTextExtractor(HTMLParser):
