@@ -18,7 +18,7 @@ function stateClass(date, today, active) {
 
 function Month({ focus, today, byDay, open, pick, zone }) {
   const first = weekStart(focus.slice(0, 7) + '-01')
-  return <div className="month-scroll"><div className="month-grid">
+  return <><p className="month-scroll-cue small muted">Scroll sideways for weekends →</p><div className="month-scroll"><div className="month-grid">
     {DAYS.map(day => <div key={day} className="weekday">{day}</div>)}
     {Array.from({ length: 42 }, (_, i) => {
       const day = addDays(first, i)
@@ -33,7 +33,7 @@ function Month({ focus, today, byDay, open, pick, zone }) {
         {events.length > 3 && <button className="more" onClick={() => pick(day)}>+{events.length - 3} more</button>}
       </div>
     })}
-  </div></div>
+  </div></div></>
 }
 
 function position(item, day, zone) {

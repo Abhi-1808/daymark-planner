@@ -133,7 +133,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
             {state.browser && provider === 'bennett' && <SchoolSignIn provider={provider} request={request} busy={busy} disabled={!canEdit} run={run}
               onImport={totals => setStatus(`${name} sign-in successful. ${importSummary(totals)}`)} onComplete={refresh} />}
             {state.connected ? <>
-              <button className="button secondary" disabled={!canEdit || !!busy || !state.available} onClick={() => run(provider, async () => {
+              <button className="button secondary" aria-label={`Sync now — ${name}`} disabled={!canEdit || !!busy || !state.available} onClick={() => run(provider, async () => {
                 const res = await request(`/api/connections/${provider}/sync`, { method: 'POST' })
                 if (res.error) throw new Error(res.error)
                 setStatus(`${name} is up to date.`)
