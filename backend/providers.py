@@ -570,74 +570,68 @@ class Providers:
             if attempt is None:
                 raise ProviderError("An Outlook refresh is already running. Try again shortly.")
             updated = encrypted
-
-            def finalize_mail(needs_sign_in_error=None):
-                if needs_sign_in_error is not None:
-                    committed = self.store.finish_sync(
-                        provider, encrypted, updated, {}, None, needs_sign_in_error,
-                        state="needs_sign_in", attempt=attempt,
-                    )
-                    return committed is not None
-                committed = self.store.finish_sync(
-                    provider, encrypted, updated, {}, None, connection["error"], attempt=attempt,
-                )
-                if committed is None:
-                    return False
-                self.store.restore_sync_state(provider, prior, attempt=attempt)
-                return True
-
+            needs_sign_in_error = None
+            result = None
+            error_to_raise = None
             try:
                 token, updated = self.access_token(provider, encrypted)
                 if not self.microsoft_access(token)["mail"]:
-                    if not finalize_mail():
-                        raise ProviderError("The Outlook connection changed. Try again.")
-                    raise ProviderError("Reconnect Microsoft and approve email header access.")
-                url = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages"
-                params = {"$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc"}
-                try:
-                    with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
-                        response = client.get(url, params=params)
-                        response.raise_for_status()
-                except httpx.HTTPStatusError as error:
-                    if not is_resource_auth_failure(error):
-                        raise
-                    renewed = self.token(provider, grant_type="refresh_token",
-                                         refresh_token=token.get("refresh_token", ""))
-                    renewed.setdefault("refresh_token", token.get("refresh_token", ""))
-                    if "scope" in token:
-                        renewed.setdefault("scope", token["scope"])
-                    updated = self.seal(renewed)
-                    with self.client(headers={"Authorization": f"Bearer {renewed['access_token']}"}) as client:
-                        response = client.get(url, params=params)
-                        response.raise_for_status()
-                payload = response.json()
-                messages = payload.get("value", []) if isinstance(payload, dict) else None
-                if not isinstance(messages, list):
-                    raise ProviderError("Outlook returned incomplete email headers.")
-                formatted = [_format_mail_header(item) for item in messages]
-                if not finalize_mail():
-                    raise ProviderError("The Outlook connection changed. Try again.")
-                return formatted
+                    error_to_raise = ProviderError("Reconnect Microsoft and approve email header access.")
+                else:
+                    url = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages"
+                    params = {"$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc"}
+                    try:
+                        with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
+                            response = client.get(url, params=params)
+                            response.raise_for_status()
+                    except httpx.HTTPStatusError as error:
+                        if not is_resource_auth_failure(error):
+                            raise
+                        renewed = self.token(provider, grant_type="refresh_token",
+                                             refresh_token=token.get("refresh_token", ""))
+                        renewed.setdefault("refresh_token", token.get("refresh_token", ""))
+                        if "scope" in token:
+                            renewed.setdefault("scope", token["scope"])
+                        updated = self.seal(renewed)
+                        with self.client(headers={"Authorization": f"Bearer {renewed['access_token']}"}) as client:
+                            response = client.get(url, params=params)
+                            response.raise_for_status()
+                    payload = response.json()
+                    messages = payload.get("value", []) if isinstance(payload, dict) else None
+                    if not isinstance(messages, list):
+                        raise ProviderError("Outlook returned incomplete email headers.")
+                    result = [_format_mail_header(item) for item in messages]
             except ProviderError as error:
+                error_to_raise = error
                 if error.needs_sign_in:
-                    if not finalize_mail(str(error)):
-                        raise ProviderError("The Outlook connection changed. Try again.") from None
-                elif not finalize_mail():
-                    raise ProviderError("The Outlook connection changed. Try again.") from None
-                raise
+                    needs_sign_in_error = str(error)
             except httpx.HTTPStatusError as error:
                 if is_resource_auth_failure(error):
                     message = "Provider authorization failed. Reconnect the account to continue syncing."
-                    if not finalize_mail(message):
-                        raise ProviderError("The Outlook connection changed. Try again.") from None
-                    raise ProviderError(message, needs_sign_in=True) from None
-                if not finalize_mail():
-                    raise ProviderError("The Outlook connection changed. Try again.") from None
-                raise
-            except Exception:
-                if not finalize_mail():
-                    raise ProviderError("The Outlook connection changed. Try again.") from None
-                raise
+                    needs_sign_in_error = message
+                    error_to_raise = ProviderError(message, needs_sign_in=True)
+                else:
+                    error_to_raise = error
+            except Exception as error:
+                error_to_raise = error
+
+            # Finalize exactly once across all exit paths so attempt_id is never cleared twice.
+            if needs_sign_in_error is not None:
+                committed = self.store.finish_sync(
+                    provider, encrypted, updated, {}, None, needs_sign_in_error,
+                    state="needs_sign_in", attempt=attempt,
+                )
+            else:
+                committed = self.store.finish_sync(
+                    provider, encrypted, updated, {}, None, connection["error"], attempt=attempt,
+                )
+                if committed is not None:
+                    self.store.restore_sync_state(provider, prior, attempt=attempt)
+            if committed is None:
+                raise ProviderError("The Outlook connection changed. Try again.")
+            if error_to_raise is not None:
+                raise error_to_raise
+            return result
 
     def should_skip_automatic(self, provider):
         """Skip automatic refresh when the last run needs a sign-in (no change until reconnect)."""

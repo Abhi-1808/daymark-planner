@@ -235,11 +235,30 @@ class MicrosoftMailReliabilityTests(unittest.TestCase):
     def test_mail_missing_scope_does_not_pause_calendar_or_todo_sync(self):
         self._connect_graph(scope="Calendars.ReadBasic Tasks.Read")
         prior_sync = self.store.sync_states()["microsoft"]
-        with self.assertRaises(ProviderError) as ctx:
-            self.providers.microsoft_mail()
+        with patch.object(self.store, "finish_sync", wraps=self.store.finish_sync) as finish_spy, \
+                patch.object(self.store, "restore_sync_state", wraps=self.store.restore_sync_state) as restore_spy:
+            with self.assertRaisesRegex(ProviderError, "approve email header access") as ctx:
+                self.providers.microsoft_mail()
+        self.assertEqual(finish_spy.call_count, 1)
+        self.assertEqual(restore_spy.call_count, 1)
         self.assertFalse(ctx.exception.needs_sign_in)
         self.assertEqual(self.store.sync_states()["microsoft"], prior_sync)
         self.assertFalse(self.providers.should_skip_automatic("microsoft"))
+
+    def test_mail_concurrent_disconnect_finalizes_exactly_once(self):
+        self._connect_graph()
+
+        def handler(_request):
+            self.store.disconnect("microsoft")
+            return httpx.Response(200, json={"value": []})
+
+        self.providers.transport = httpx.MockTransport(handler)
+        with patch.object(self.store, "finish_sync", wraps=self.store.finish_sync) as finish_spy:
+            with self.assertRaisesRegex(ProviderError, "connection changed"):
+                self.providers.microsoft_mail()
+        self.assertEqual(finish_spy.call_count, 1)
+        self.assertIsNone(self.store.connection("microsoft"))
+        self.assertNotIn("microsoft", self.store.sync_states())
 
     def test_mail_503_restores_prior_sync_state_and_never_sticks_running(self):
         self._connect_graph()
