@@ -960,12 +960,16 @@ def google_event_time(bound):
     return dt0.isoformat()
 
 
+_RFC3339_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})")
+
+
 def google_due_date(value):
     """Validate a Google Tasks RFC 3339 due string and return YYYY-MM-DD or None.
 
     Google Tasks discards the time component and encodes date-only deadlines as
     midnight UTC (YYYY-MM-DDT00:00:00.000Z), so the date component is preserved
-    after strict parsing. Malformed or non-string values fail closed.
+    directly without converting across user time zones. Offset-free timestamps,
+    non-RFC-3339 forms, invalid leap days, and non-string values fail closed.
     """
     if value is None:
         return None
@@ -974,9 +978,12 @@ def google_due_date(value):
     text = value.strip()
     if len(text) == 10:
         return as_day(text).isoformat()
-    if "T" not in text:
+    if not _RFC3339_TIMESTAMP.fullmatch(text):
         raise ValueError("Invalid Google task due date")
-    return datetime.fromisoformat(text).date().isoformat()
+    parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if parsed.tzinfo is None or parsed.utcoffset() is None or abs(parsed.utcoffset()) >= timedelta(hours=24):
+        raise ValueError("Invalid Google task due date")
+    return parsed.date().isoformat()
 
 
 class _PlainTextExtractor(HTMLParser):

@@ -695,6 +695,90 @@ class Batch2ReliabilityTests(unittest.TestCase):
         self.assertEqual(self.store.sync_states()["bennett"]["state"], "error")
         self.assertEqual(self.store.snapshot()["records"], saved)
 
+    def test_google_due_date_strict_rfc3339_leap_days_and_assigned_snapshot_safety(self):
+        self._connect_google()
+        from backend.models import Preferences
+        # 1. Valid formats extract exact YYYY-MM-DD without shifting across UTC- or UTC+ user zones.
+        for user_zone in ("America/New_York", "Asia/Kolkata", "UTC"):
+            prefs = self.store.read_preferences()
+            self.store.preferences(Preferences(**{**prefs, "timezone": user_zone}))
+            tasks = [
+                {"id": "no-due", "title": "No due"},
+                {"id": "date-only", "title": "Date only", "due": "2027-01-09"},
+                {"id": "leap-ok", "title": "Leap date", "due": "2028-02-29"},
+                {"id": "leap-ts", "title": "Leap ts", "due": "2028-02-29T00:00:00.000Z"},
+                {"id": "utc-mid", "title": "UTC midnight", "due": "2027-01-09T00:00:00.000Z"},
+                {"id": "ist-late", "title": "IST late", "due": "2027-01-09T23:30:00+05:30"},
+                {"id": "pst-early", "title": "PST early", "due": "2027-01-09T01:00:00-08:00"},
+                {"id": "assigned", "title": "Assigned due", "due": "2027-01-12T00:00:00.000Z", "assignmentInfo": {"surfaceType": "SPACE"}},
+            ]
+
+            def seed(request, items=tasks):
+                if request.url.path.endswith("/calendarList"):
+                    return httpx.Response(200, json={"kind": "calendar#calendarList", "items": []})
+                if request.url.path.endswith("/lists"):
+                    return httpx.Response(200, json={"kind": "tasks#taskLists", "items": [{"id": "tl1"}]})
+                if request.url.path.endswith("/tasks"):
+                    self.assertEqual(request.url.params.get("showAssigned"), "true")
+                    return httpx.Response(200, json={"kind": "tasks#tasks", "items": items})
+                self.fail(str(request.url))
+
+            with self.subTest(user_zone=user_zone):
+                self.providers.transport = httpx.MockTransport(seed)
+                self.providers.sync("google")
+                self.assertEqual(self.store.sync_states()["google"]["state"], "success")
+                by_title = {r["title"]: r["due"] for r in self.store.snapshot()["records"]}
+                self.assertEqual(by_title, {
+                    "No due": None,
+                    "Date only": "2027-01-09",
+                    "Leap date": "2028-02-29",
+                    "Leap ts": "2028-02-29",
+                    "UTC midnight": "2027-01-09",
+                    "IST late": "2027-01-09",
+                    "PST early": "2027-01-09",
+                    "Assigned due": "2027-01-12",
+                })
+
+        saved = self.store.snapshot()["records"]
+
+        # 2. Strict rejection (including offset-free AUD-06 case and invalid leap days) preserves prior snapshot.
+        invalid_dues = (
+            "2027-01-02T09:00:00",          # AUD-06: offset-free timestamp
+            "2027-01-02T09:00Z",            # missing seconds
+            "2027-01-02t09:00:00z",         # lowercase separators
+            "2027-01-02 09:00:00Z",         # space separator
+            "2027-01-02T09:00:00+05",       # incomplete offset
+            "2027-01-02T09:00:00+25:00",    # out-of-range offset
+            "2027-01-02Tbad",               # malformed time
+            "2027-02-29",                   # invalid non-leap day
+            "2027-02-29T00:00:00Z",         # invalid non-leap timestamp
+            "2100-02-29T00:00:00Z",         # century non-leap year
+            "2026-02-30",                   # impossible day
+            "2027-1-5",                     # non-zero-padded date
+            "2027-01-02GARBAGE",            # trailing garbage
+            "",
+            "   ",
+            12345,
+            True,
+            {},
+        )
+        for bad_due in invalid_dues:
+            with self.subTest(bad_due=bad_due):
+                def broken(request, val=bad_due):
+                    if request.url.path.endswith("/calendarList"):
+                        return httpx.Response(200, json={"kind": "calendar#calendarList", "items": []})
+                    if request.url.path.endswith("/lists"):
+                        return httpx.Response(200, json={"kind": "tasks#taskLists", "items": [{"id": "tl1"}]})
+                    return httpx.Response(200, json={"kind": "tasks#tasks", "items": [
+                        {"id": "ordinary-ok", "title": "Valid", "due": "2027-01-09T00:00:00.000Z"},
+                        {"id": "assigned-bad", "title": "Bad", "due": val, "assignmentInfo": {"surfaceType": "SPACE"}},
+                    ]})
+
+                self.providers.transport = httpx.MockTransport(broken)
+                self.providers.sync("google")
+                self.assertEqual(self.store.sync_states()["google"]["state"], "error")
+                self.assertEqual(self.store.snapshot()["records"], saved)
+
 
 if __name__ == "__main__":
     unittest.main()
