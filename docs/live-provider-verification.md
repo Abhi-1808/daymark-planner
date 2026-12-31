@@ -1,5 +1,7 @@
 # Live-provider verification runbook (Issue #1)
 
+**Roadmap phase:** [Phase 03 — Integration recovery](roadmap.md#03--integration-recovery) (defines the **live-provider verification** exit criterion; pairs with [ADR 0002](adr/0002-microsoft-account-identity.md) for Microsoft reconnect checks).
+
 **Purpose:** Repeatable, consent-only checklist for Engineer 1 when verifying Daymark against real provider accounts. **Never record credentials, tokens, private ICS links, email subjects, or personal schedules in issues or PRs.** Record only pass/fail, counts, timestamps, and sanitized error messages.
 
 ## Preconditions

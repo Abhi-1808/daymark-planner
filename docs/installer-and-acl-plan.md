@@ -1,5 +1,7 @@
 # Windows ACL hardening and installer plan (P2 / Issue #4)
 
+**Roadmap phase:** [Phase 04 — Beta distribution](roadmap.md#04--beta-distribution) (depends on [Phase 03 — Integration recovery](roadmap.md#03--integration-recovery) live-provider verification for any provider advertised in the beta).
+
 Builds directly on [`research/windows-acl-hardening-proposal.md`](research/windows-acl-hardening-proposal.md). **Planning only — no production ACL or packaging changes in this document.**
 
 ## Goal
