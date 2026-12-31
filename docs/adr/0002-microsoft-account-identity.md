@@ -1,15 +1,17 @@
 # ADR 0002: Microsoft account identity and safe reconnection
 
-- **Status:** Proposed — **design only; no implementation until security review is approved**
+- **Status:** Proposed (**deferred**) — **design only; deferred pending connector qualification per `CON-04` (#19, 2027-01-01); no implementation until security review is approved**
 - **Date:** 2026-12-31
 - **Roadmap phase:** [Phase 03 — Integration recovery](../roadmap.md#03--integration-recovery) (feeds the live-provider verification exit criterion alongside [`live-provider-verification.md`](../live-provider-verification.md))
-- **Relates to:** Issue #1, `backend/providers.py` (`oauth_config`, `complete`, `access_token`, `sync`, `microsoft_mail`)
+- **Relates to:** Issue #1, `CON-01` (#16), `CON-02` (#17), `CON-03` (#18), `CON-04` (#19), `backend/providers.py` (`oauth_config`, `complete`, `access_token`, `sync`, `microsoft_mail`)
 
 ## Context
 
 In `backend/providers.py`, Google OAuth binds each stored connection to the immutable OpenID Connect subject (`google_sub`) from `openidconnect.googleapis.com/v1/userinfo`, preserving it across refreshes and allowing `keep_records=True` only when the reconnected account matches.
 
 Microsoft Graph OAuth currently passes `keep_records=False` unconditionally in `Providers.complete()`. That safely prevents cross-account leakage, but wipes all local Outlook Calendar and Microsoft To Do records immediately on reconnect — even when the user re-consents to the same account and the follow-up sync fails transiently.
+
+> **Product priority note (2027-01-01, [`CON-04` / #19](https://github.com/Abhi-1808/daymark-planner/issues/19)):** Classic Outlook is prioritized as the preferred default Microsoft connection on compatible Windows installations. Microsoft Graph (`CON-01`–`CON-03`) and its regression tests remain **preserved** as an optional advanced connection method (and primary option on non-Windows or New Outlook-only hosts). Implementation of this account-identity redesign (`SEC-01`) is **deferred** until connector qualification establishes whether it is necessary.
 
 ## Threat Model & Account-Isolation Guarantees
 
