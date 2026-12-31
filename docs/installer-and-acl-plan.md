@@ -17,7 +17,9 @@ Ship a clean, secret-free, single-click Windows beta installer whose local data 
   1. Create `%LOCALAPPDATA%\Daymark` and apply protected DACL.
   2. Create `daymark.sqlite3.token-key` inside that protected parent with an exclusive handle; verify/apply file DACL before writing key bytes.
   3. Never rotate an existing key and never inspect/rewrite personal data without explicit user authorization.
-- For custom `DAYMARK_DB` paths: fail closed with an actionable path-specific error before writing a new key if ACL application fails (do not silently relocate).
+- **Non-modification guarantee for existing/shared/custom directories:** Windows ACL hardening **must NOT automatically modify permissions** on any existing shared directory, pre-existing data directory, or user-selected custom `DAYMARK_DB` directory.
+  - For a **new** default `%LOCALAPPDATA%\Daymark` directory created by Daymark, apply the protected DACL at creation time.
+  - For an **existing**, **shared**, or **custom `DAYMARK_DB`** directory, inspect permissions **read-only**. If broad principals (`Everyone`, `Users`, `Authenticated Users`) have access, emit an actionable path-specific diagnostic (fail closed before writing a **new** token key) and leave existing ACLs completely untouched. Any remediation requires an explicit, separate, user-authorized opt-in action.
 - Non-Windows platforms remain a no-op.
 
 ### Phase 2 — Packaging Selection & Build Pipeline

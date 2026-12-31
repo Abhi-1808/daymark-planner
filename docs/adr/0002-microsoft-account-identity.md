@@ -58,6 +58,16 @@ When processing `id_token` returned from `https://login.microsoftonline.com/{ten
   2. `Providers.sync()` early-revocation `401` retry
   3. `Providers.microsoft_mail()` early-revocation `401` retry
 
+### 4. Reduced-Permission Reconnection Behavior
+
+When a user reconnects the **same** `(tid, oid)` account with fewer granted scopes:
+
+- **Neither Calendar nor Tasks granted:** Reject the callback **before** replacing the stored connection (existing `Providers.complete()` behavior; prior token and records stay untouched).
+- **Calendar dropped, Tasks retained (or vice versa):** Accept the connection (`keep_records=True` only when `(tid, oid)` matches); the next sync atomically publishes only the still-authorized feed and clears rows belonging to the ungranted feed (preventing stale data from an unconsented scope). UI displays the existing `microsoft_notice()` reconnect prompt.
+- **`Calendars.Read.Shared` or `Mail.ReadBasic` dropped:** Keep Calendar/To Do syncing normally; hide the **Outlook inbox reminders** button when `access.mail` is `false`; show reconnect hint without triggering `needs_sign_in`.
+- **Identity claims (`openid profile`) withheld or missing on reconnect:** Fail closed (`keep_records=False`) because same-account continuity cannot be proven.
+- **Different `(tid, oid)` with reduced or full scopes:** Always `keep_records=False` (wipes old account rows immediately before the new account syncs).
+
 ## Required Acceptance Tests (Before Implementation Approval)
 
 - Same `(tid, oid)` reconnect retains records when the subsequent sync fails transiently.
