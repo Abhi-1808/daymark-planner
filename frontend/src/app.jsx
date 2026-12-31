@@ -14,7 +14,7 @@ import { Settings } from './settings.jsx'
 import { Study } from './study.jsx'
 import { Tasks } from './tasks.jsx'
 import { Today } from './today.jsx'
-import { Empty, ErrorText, EventRow, Field, IconButton, Modal, Tag } from './ui.jsx'
+import { Empty, ErrorText, EventRow, Field, IconButton, Modal, ModalFocusContext, Tag } from './ui.jsx'
 
 const pages = {
   today: { label: 'Today', icon: Sunrise },
@@ -57,7 +57,7 @@ function SearchPanel({ records, close, open }) {
     .some(text => text?.toLowerCase().includes(word)))).slice(0, 35) : []
   return <Modal title="Search your workspace" onClose={close}>
     <div className="form-body">
-      <label className="search-input"><Search size={18} /><input type="search" value={query} autoFocus placeholder="Search events, tasks, and subjects" onChange={e => setQuery(e.target.value)} /></label>
+      <label className="search-input"><Search size={18} aria-hidden="true" /><input type="search" aria-label="Search events, tasks, and subjects" value={query} autoFocus placeholder="Search events, tasks, and subjects" onChange={e => setQuery(e.target.value)} /></label>
       {words.length > 0 && (!matches.length ? <Empty icon={Search} title="No results" /> : <div className="line-list search-results">{matches.map(item =>
         <button key={item.id} onClick={() => open(item)}><div><strong>{item.title}</strong><small>{item.course || sources[item.source]}</small></div>
           <Tag color={item.color}>{item.kind === 'event' ? categories[item.category] : item.kind === 'course' ? 'Subject' : item.kind}</Tag></button>)}</div>)}
@@ -126,6 +126,7 @@ export function App() {
   const cacheDate = useRef(0)
   const visible = useRef(null)
   const createMenu = useRef(null)
+  const modalOpener = useRef(null)
   const toastTimer = useRef(null)
   const zone = workspace?.preferences.timezone || 'Asia/Kolkata'
   const today = dayOf(now, zone)
@@ -324,6 +325,9 @@ export function App() {
   }
   function create(kind, data = {}) {
     if (!canEdit) return
+    modalOpener.current = menu || createMenu.current?.contains(document.activeElement)
+      ? createMenu.current?.querySelector('.create-button') || null
+      : null
     setMenu(false)
     setDialog({ type: 'record', record: makeDraft(kind, page === 'calendar' ? focus : today, zone, data) })
   }
@@ -463,7 +467,7 @@ export function App() {
             {menu && <div className="create-menu">
               <button onClick={() => create('event')}><CalendarPlus size={16} /> New event</button>
               <button onClick={() => create('task')}><ClipboardList size={16} /> New task</button>
-              <button onClick={() => { setDialog({ type: 'quick' }); setMenu(false) }}><Zap size={16} /> Quick Add</button>
+              <button onClick={() => { modalOpener.current = createMenu.current?.querySelector('.create-button') || null; setDialog({ type: 'quick' }); setMenu(false) }}><Zap size={16} /> Quick Add</button>
             </div>}
           </div>
           <IconButton className="help-button desktop-help" icon={CircleHelp} label="Workspace help" onClick={() => setDialog({ type: 'help' })} />
@@ -487,6 +491,7 @@ export function App() {
       </main>
     </div>
     <nav className="bottom-nav" aria-label="Mobile workspace">{links}</nav>
+    <ModalFocusContext.Provider value={modalOpener}>
     {dialog?.type === 'search' && <SearchPanel records={workspace.records} close={close} open={open} />}
     {dialog?.type === 'record' && <RecordEditor key={dialog.record.key || dialog.record.id || dialog.record.kind} record={dialog.record}
       zone={zone} courses={courses} close={close} save={save} remove={remove} skip={skip} canEdit={canEdit} checkWarnings={checkWarnings} />}
@@ -498,6 +503,7 @@ export function App() {
       <h3>Review matches</h3><p>Inspect imported copies and choose which copies to hide in Daymark.</p>
       <button className="button secondary fit" onClick={() => setDialog({ type: 'duplicates' })}><CopyCheck size={16} /> Review duplicates</button></div>
     </Modal>}
+    </ModalFocusContext.Provider>
     {toast && <div className={`toast ${toast.success ? 'success' : ''}`} role="status">{toast.success && <Check size={18} />}<span>{toast.text}</span>
       <IconButton icon={X} label="Dismiss message" onClick={() => setToast(null)} /></div>}
   </div>

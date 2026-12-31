@@ -609,6 +609,72 @@ def serve(password=""):
             shutil.rmtree(temp, ignore_errors=True)
 
 
+def a11y_dialogs(browser, url):
+    """A11Y-01 (#26): dialog accessible names, search input label, Escape focus restore, and Tab wrap."""
+    context = browser.new_context(viewport={"width": 1366, "height": 900})
+    page = context.new_page()
+    try:
+        page.goto(url + "/#settings")
+        open_btn = page.get_by_role("button", name="Open calendar", exact=True)
+        skip = page.get_by_role("button", name="Skip for now")
+        create_btn = page.get_by_role("button", name="Create", exact=True)
+        expect(open_btn.or_(skip).or_(create_btn).first).to_be_visible()
+        if open_btn.is_visible():
+            open_btn.click()
+            expect(skip.or_(create_btn).first).to_be_visible()
+        if skip.is_visible():
+            skip.click()
+        # 1. New event dialog opened from + New dropdown menu.
+        create_btn = page.get_by_role("button", name="Create", exact=True)
+        create_btn.click()
+        page.get_by_role("banner").get_by_role("button", name="New event", exact=True).click()
+        event_dialog = page.get_by_role("dialog", name="New event", exact=True)
+        expect(event_dialog).to_be_visible()
+        # Focus containment: Tab wraps from last focusable to first, Shift+Tab wraps back.
+        save_btn = event_dialog.get_by_role("button", name="Save", exact=True)
+        close_btn = event_dialog.get_by_role("button", name="Close dialog", exact=True)
+        save_btn.focus()
+        page.keyboard.press("Tab")
+        expect(close_btn).to_be_focused()
+        page.keyboard.press("Shift+Tab")
+        expect(save_btn).to_be_focused()
+        # Escape closes and restores focus to + New trigger.
+        page.keyboard.press("Escape")
+        expect(event_dialog).to_have_count(0)
+        expect(create_btn).to_be_focused()
+
+        # 2. New task dialog opened from + New dropdown menu.
+        create_btn.click()
+        page.get_by_role("banner").get_by_role("button", name="New task", exact=True).click()
+        task_dialog = page.get_by_role("dialog", name="New task", exact=True)
+        expect(task_dialog).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(task_dialog).to_have_count(0)
+        expect(create_btn).to_be_focused()
+
+        # 3. Search dialog + explicit searchbox accessible name + Tab wrap + focus restore.
+        search_btn = page.get_by_role("button", name="Search anything", exact=True)
+        search_btn.click()
+        search_dialog = page.get_by_role("dialog", name="Search your workspace", exact=True)
+        expect(search_dialog).to_be_visible()
+        search_box = search_dialog.get_by_role("searchbox", name="Search events, tasks, and subjects", exact=True)
+        expect(search_box).to_be_visible()
+        search_close = search_dialog.get_by_role("button", name="Close dialog", exact=True)
+        search_box.focus()
+        expect(search_box).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(search_close).to_be_focused()
+        page.keyboard.press("Shift+Tab")
+        expect(search_box).to_be_focused()
+        page.keyboard.press("Shift+Tab")
+        expect(search_close).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(search_dialog).to_have_count(0)
+        expect(search_btn).to_be_focused()
+    finally:
+        context.close()
+
+
 def main():
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         raise SystemExit("Build the frontend before running the browser smoke test.")
@@ -618,6 +684,7 @@ def main():
         try:
             school_windows(browser)
             with serve() as url:
+                a11y_dialogs(browser, url)
                 exercise(browser, url)
                 mobile(browser, url)
             with serve() as url:

@@ -1,4 +1,6 @@
-import { Children, cloneElement, useEffect, useId, useRef, useState } from 'react'
+import { Children, cloneElement, createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+
+export const ModalFocusContext = createContext(null)
 import { AlertCircle, CalendarDays, Check, ChevronRight, Clock3, Flag, MapPin, X } from 'lucide-react'
 import { categories, dateLabel, dayOf, sources, timeLabel } from './planner.js'
 
@@ -16,19 +18,43 @@ export function ErrorText({ error }) {
 }
 export function Modal({ title, children, onClose, className = '' }) {
   const dialog = useRef(null)
+  const fallbackRef = useContext(ModalFocusContext)
+  const titleId = useId()
   useEffect(() => {
     const element = dialog.current
-    const opener = document.activeElement
+    const active = document.activeElement
+    const opener = active instanceof HTMLElement && active !== document.body ? active : fallbackRef?.current
     element.showModal()
     return () => {
       element.close()
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+      const target = opener instanceof HTMLElement && opener.isConnected && opener !== document.body
+        ? opener
+        : fallbackRef?.current instanceof HTMLElement && fallbackRef.current.isConnected ? fallbackRef.current : null
+      target?.focus()
     }
   }, [])
-  return <dialog ref={dialog} className={`dialog ${className}`}
+  function trapTab(event) {
+    if (event.key !== 'Tab' || !dialog.current) return
+    const focusables = [...dialog.current.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )].filter(el => el.offsetParent !== null || el === document.activeElement)
+    if (!focusables.length) { event.preventDefault(); return }
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    const current = document.activeElement
+    if (event.shiftKey && (current === first || !dialog.current.contains(current))) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && (current === last || !dialog.current.contains(current))) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+  return <dialog ref={dialog} className={`dialog ${className}`} aria-labelledby={titleId}
+    onKeyDown={trapTab}
     onCancel={event => { event.preventDefault(); onClose() }}
     onClick={event => { if (event.target === dialog.current) onClose() }}>
-    <div className="dialog-inner"><header className="dialog-head"><h2>{title}</h2><IconButton icon={X} label="Close dialog" onClick={onClose} /></header>{children}</div>
+    <div className="dialog-inner"><header className="dialog-head"><h2 id={titleId}>{title}</h2><IconButton icon={X} label="Close dialog" onClick={onClose} /></header>{children}</div>
   </dialog>
 }
 export function Field({ label, children, className = '' }) {
