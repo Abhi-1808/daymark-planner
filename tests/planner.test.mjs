@@ -81,10 +81,31 @@ test('study plan respects occupied time, deadlines, existing work, and five-minu
   }
 })
 
+test('study plan subtracts saved work before scheduling the remaining task', () => {
+  const saved = event('09:00', '09:30', { id: 'saved', category: 'study', parent: 'task' })
+  const items = expand([saved], day, day, zone)
+  const task = { ...defaults, id: 'task', title: 'Learn SQL', kind: 'task', due: day, minutes: 90 }
+  const result = buildPlan([task], items, day, day, prefs, Date.parse(iso('08:00')))
+  const planned = result.blocks.reduce((total, block) =>
+    total + (+new Date(block.end) - +new Date(block.start)) / 60000, 0)
+  assert.equal(planned, 60)
+  assert.deepEqual(result.unfinished, [])
+  assert.ok(result.blocks.every(block =>
+    +new Date(block.start) >= +new Date(saved.end) + 5 * 60000))
+})
+
 test('exam plans spread long topics across available dates', () => {
   const result = buildPlan([{ ...defaults, kind: 'task', title: 'Topics', minutes: 120 }], [],
     day, addDays(day, 2), prefs, 1, true)
   assert.deepEqual(result.blocks.map(block => dayOf(block.start, zone)), [day, addDays(day, 1), addDays(day, 2)])
+})
+
+test('exam plans stop at the preparation deadline and report the remaining work', () => {
+  const limited = { timezone: zone, day_start: 9, day_end: 10, buffer: 0 }
+  const task = { ...defaults, id: 'exam-topic', kind: 'task', title: 'Revision', due: addDays(day, 1), minutes: 150 }
+  const result = buildPlan([task], [], day, addDays(day, 2), limited, Date.parse(iso('08:00')), true)
+  assert.deepEqual(result.blocks.map(block => dayOf(block.start, zone)), [day, addDays(day, 1)])
+  assert.deepEqual(result.unfinished, [{ title: 'Revision', minutes: 60 }])
 })
 
 test('quick add recognizes relative dates, duration, clock time, and priority', () => {
@@ -106,6 +127,19 @@ test('attendance excludes excused outcomes', () => {
   assert.equal(attendanceSummary(rows, { course: 'dbms' }).percent, 66.7)
 })
 
+test('attendance summaries match courses and return no percentage before check-ins exist', () => {
+  const rows = [
+    { kind: 'attendance', course: 'dbms', attendance: 'present' },
+    { kind: 'attendance', course: 'DBMS', attendance: 'present' },
+    { kind: 'attendance', course: 'DBMS', attendance: 'absent' },
+    { kind: 'attendance', course: 'DBMS', attendance: 'excused' },
+    { kind: 'attendance', course: 'MATH', attendance: 'absent' },
+  ]
+  assert.deepEqual(attendanceSummary(rows, { course: 'DbMs' }), {
+    present: 2, absent: 1, excused: 1, total: 3, percent: 66.7,
+  })
+  assert.equal(attendanceSummary([], { course: 'DBMS' }).percent, null)
+})
 
 test('calendar day lookup indexes overlapping items within the visible range', () => {
   const across = { date: '2026-11-24', lastDay: '2026-11-27' }
