@@ -726,8 +726,10 @@ class Providers:
             # (including falsy false, 0, "", [], {}) is malformed and must fail closed.
             next_link = payload.get("@odata.nextLink")
             next_token = payload.get("nextPageToken")
+            if next_link is not None and next_token is not None:
+                raise ProviderError("Provider returned conflicting pagination fields.")
             if next_link is not None:
-                if not isinstance(next_link, str) or not next_link.strip():
+                if not isinstance(next_link, str) or not next_link or any(ch.isspace() for ch in next_link):
                     raise ProviderError("Provider returned an invalid pagination URL.")
                 target = urlsplit(next_link)
                 if (target.scheme != "https" or target.netloc.lower() != host

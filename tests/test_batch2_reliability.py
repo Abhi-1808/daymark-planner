@@ -74,6 +74,8 @@ class Batch2ReliabilityTests(unittest.TestCase):
             "http://graph.microsoft.com/v1.0/me/calendars?page=2",
             "https://user:pass@graph.microsoft.com/v1.0/me/calendars?page=2",
             "https://graph.microsoft.com/v1.0/me/calendars?page=2#frag",
+            "https://graph.microsoft.com/v1.0/me/calendars?page=2\n",
+            "https://graph.microsoft.com/v1.0/me/calendars?page=2 extra",
         )
         for next_link in bad_links:
             with self.subTest(next_link=next_link):
@@ -81,6 +83,17 @@ class Batch2ReliabilityTests(unittest.TestCase):
                     lambda _req, link=next_link: httpx.Response(200, json={"value": [], "@odata.nextLink": link})
                 )
                 with httpx.Client(transport=transport) as client, self.assertRaisesRegex(ProviderError, "pagination URL"):
+                    list(self.providers.pages(client, "https://graph.microsoft.com/v1.0/me/calendars", item_key="value"))
+
+        for conflict in (
+            {"@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendars?page=2", "nextPageToken": "p2"},
+            {"@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendars?page=2", "nextPageToken": False},
+        ):
+            with self.subTest(conflict=conflict):
+                transport = httpx.MockTransport(
+                    lambda _req, extra=conflict: httpx.Response(200, json={"value": [], **extra})
+                )
+                with httpx.Client(transport=transport) as client, self.assertRaisesRegex(ProviderError, "conflicting pagination"):
                     list(self.providers.pages(client, "https://graph.microsoft.com/v1.0/me/calendars", item_key="value"))
 
         for cursor in (42, False, 0, "", "   ", [], {}):
