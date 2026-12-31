@@ -711,8 +711,12 @@ def a11y_responsive_settings(browser, url):
         try:
             mock_connected(page)
             enter_workspace(page, "settings")
-            # Distinct accessible names for each connected Sync now button + keyboard focusability.
-            for label in ("Sync Google Calendar and Tasks now", "Sync Microsoft Outlook now", "Sync Bennett LMS now"):
+            # Distinct accessible names retaining the full visible label ("Sync now") per WCAG 2.5.3.
+            for label in (
+                "Sync now — Google Calendar and Tasks",
+                "Sync now — Microsoft Outlook",
+                "Sync now — Bennett LMS",
+            ):
                 btn = page.get_by_role("button", name=label, exact=True)
                 expect(btn).to_be_visible()
                 if vw == 640 and scheme == "dark":
@@ -733,6 +737,23 @@ def a11y_responsive_settings(browser, url):
         expect(page.locator(".month-scroll-cue")).to_be_visible()
         for day_name in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"):
             expect(page.locator(".weekday").filter(has_text=day_name)).to_have_count(1)
+        # Scroll horizontally and verify Sunday becomes actually visible within the scroll viewport.
+        sunday_state = page.evaluate("""() => {
+            const scroller = document.querySelector('.month-scroll');
+            const sun = [...document.querySelectorAll('.weekday')].find(el => el.textContent.trim() === 'Sun');
+            if (!scroller || !sun) return null;
+            const before = sun.getBoundingClientRect();
+            const srBefore = scroller.getBoundingClientRect();
+            scroller.scrollLeft = scroller.scrollWidth;
+            const after = sun.getBoundingClientRect();
+            const srAfter = scroller.getBoundingClientRect();
+            return {
+                scrolled: scroller.scrollLeft > 0,
+                sunClippedBefore: before.right > srBefore.right + 1,
+                sunVisibleAfter: after.left >= srAfter.left - 1 && after.right <= srAfter.right + 1,
+            };
+        }""")
+        assert sunday_state and sunday_state["scrolled"] and sunday_state["sunVisibleAfter"], f"Sunday not visible after scroll: {sunday_state}"
     finally:
         ctx.close()
 
