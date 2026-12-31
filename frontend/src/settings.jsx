@@ -104,7 +104,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
     <section className="panel inset space-top">
       <SectionTitle title="Connected accounts" action={canEdit ? 'Refresh status' : undefined} onAction={() => refresh().catch(cause => notify(cause.message))} />
       <button className="button secondary" onClick={() => openOnboarding()}>Bring in your schedule</button>
-      {workspace.outlook_mail && workspace.connections?.microsoft?.connected && <button className="button secondary" disabled={!canEdit || !!busy}
+      {workspace.outlook_mail && workspace.connections?.microsoft?.connected && workspace.connections?.microsoft?.access?.mail && <button className="button secondary" disabled={!canEdit || !!busy}
         onClick={() => run('outlook mail', async () => setMail(await api('/api/outlook/mail')))}><Mail size={16} /> Outlook inbox reminders</button>}
       <div className="provider-list">{Object.entries(providerDetails).map(([provider, [name, description]]) => {
         const state = workspace.connections?.[provider] || {}
