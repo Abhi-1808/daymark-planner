@@ -576,6 +576,31 @@ class Store:
             if attempt is None or self.active_attempt(conn, provider, attempt):
                 self.write_sync(conn, provider, state, error, imported, updated)
 
+    def restore_sync_state(self, provider, prior, *, attempt):
+        """Restore a provider's exact prior sync_state row (or delete it if absent).
+
+        Lets auxiliary read-only calls (such as inbox header fetches) share the
+        attempt lock without mutating last_started, last_finished, last_success,
+        or counts. No-op if the attempt is no longer active.
+        """
+        with self.tx() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if not self.active_attempt(conn, provider, attempt):
+                return False
+            if prior is None:
+                conn.execute("DELETE FROM sync_state WHERE provider=?", (provider,))
+            else:
+                conn.execute("""
+                    UPDATE sync_state
+                    SET state=?, error=?, last_started=?, last_finished=?,
+                        last_success=?, imported=?, updated=?, attempt_id=NULL
+                    WHERE provider=?
+                """, (
+                    prior["state"], prior["error"], prior["last_started"], prior["last_finished"],
+                    prior["last_success"], prior["imported"], prior["updated"], provider,
+                ))
+            return True
+
     @staticmethod
     def write_sync(conn, provider, state, error=None, imported=None, updated=None):
         now = datetime.now(timezone.utc).isoformat()

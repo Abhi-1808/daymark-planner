@@ -8,6 +8,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import quote, unquote, urlencode, urlsplit
@@ -560,24 +561,80 @@ class Providers:
                     raise ProviderError(str(error)) from None
                 if snapshot.get("account") != account or not isinstance(snapshot.get("messages"), list):
                     raise ProviderError("Classic Outlook returned incomplete email headers.")
-                return [{"id": item["id"], "subject": text_value(item.get("subject"), 200),
-                         "sender": text_value((item.get("from") or {}).get("emailAddress", {}).get("name"), 200),
-                         "received": item.get("receivedDateTime")} for item in snapshot["messages"]]
-            token, updated = self.access_token(provider, encrypted)
-            if updated != encrypted:
-                self.store.finish_sync(provider, encrypted, updated, {}, None, connection["error"])
-            if not self.microsoft_access(token)["mail"]:
-                raise ProviderError("Reconnect Microsoft and approve email header access.")
-            with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
-                response = client.get("https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages", params={
-                    "$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc",
-                })
-                response.raise_for_status()
-                return [{
-                    "id": item["id"], "subject": text_value(item.get("subject"), 200) or "Untitled message",
-                    "sender": text_value(((item.get("from") or {}).get("emailAddress") or {}).get("address"), 200),
-                    "received": item.get("receivedDateTime"),
-                } for item in response.json().get("value", [])]
+                return [_format_mail_header(item) for item in snapshot["messages"]]
+
+            prior = self.store.sync_states().get(provider)
+            if prior is not None and prior.get("state") == "running":
+                prior = None
+            attempt = self.store.begin_sync(provider, expected_token=encrypted)
+            if attempt is None:
+                raise ProviderError("An Outlook refresh is already running. Try again shortly.")
+            updated = encrypted
+            needs_sign_in_error = None
+            result = None
+            error_to_raise = None
+            try:
+                token, updated = self.access_token(provider, encrypted)
+                if not self.microsoft_access(token)["mail"]:
+                    error_to_raise = ProviderError("Reconnect Microsoft and approve email header access.")
+                else:
+                    url = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages"
+                    params = {"$select": "id,subject,from,receivedDateTime", "$top": 25, "$orderby": "receivedDateTime desc"}
+                    try:
+                        with self.client(headers={"Authorization": f"Bearer {token['access_token']}"}) as client:
+                            response = client.get(url, params=params)
+                            response.raise_for_status()
+                    except httpx.HTTPStatusError as error:
+                        if not is_resource_auth_failure(error):
+                            raise
+                        renewed = self.token(provider, grant_type="refresh_token",
+                                             refresh_token=token.get("refresh_token", ""))
+                        renewed.setdefault("refresh_token", token.get("refresh_token", ""))
+                        if "scope" in token:
+                            renewed.setdefault("scope", token["scope"])
+                        updated = self.seal(renewed)
+                        with self.client(headers={"Authorization": f"Bearer {renewed['access_token']}"}) as client:
+                            response = client.get(url, params=params)
+                            response.raise_for_status()
+                    payload = response.json()
+                    messages = payload.get("value", []) if isinstance(payload, dict) else None
+                    if not isinstance(messages, list):
+                        raise ProviderError("Outlook returned incomplete email headers.")
+                    result = [_format_mail_header(item) for item in messages]
+            except ProviderError as error:
+                error_to_raise = error
+                if error.needs_sign_in:
+                    needs_sign_in_error = str(error)
+            except httpx.HTTPStatusError as error:
+                if is_resource_auth_failure(error):
+                    message = "Provider authorization failed. Reconnect the account to continue syncing."
+                    needs_sign_in_error = message
+                    error_to_raise = ProviderError(message, needs_sign_in=True)
+                else:
+                    error_to_raise = error
+            except Exception as error:
+                error_to_raise = error
+
+            # Finalize exactly once across all exit paths so attempt_id is never cleared twice.
+            if needs_sign_in_error is not None:
+                committed = self.store.finish_sync(
+                    provider, encrypted, updated, {}, None, needs_sign_in_error,
+                    state="needs_sign_in", attempt=attempt,
+                )
+                restored = committed is not None
+            else:
+                committed = self.store.finish_sync(
+                    provider, encrypted, updated, {}, None, connection["error"], attempt=attempt,
+                )
+                restored = (
+                    committed is not None
+                    and self.store.restore_sync_state(provider, prior, attempt=attempt)
+                )
+            if committed is None or not restored:
+                raise ProviderError("The Outlook connection changed. Try again.")
+            if error_to_raise is not None:
+                raise error_to_raise
+            return result
 
     def should_skip_automatic(self, provider):
         """Skip automatic refresh when the last run needs a sign-in (no change until reconnect)."""
@@ -819,11 +876,72 @@ class Providers:
             for task in self.pages(client, f"{base}/{list_id}/tasks", {"$top": 100}, item_key="value"):
                 tasks[identity(list_id, task["id"])] = Record(
                     kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
-                    notes=text_value((task.get("body") or {}).get("content"), 10000),
+                    notes=graph_body_text(task.get("body")),
                     due=graph_due_date(task.get("dueDateTime"), zone),
                     done=task.get("status") == "completed",
                 )
         return tasks
+
+
+class _PlainTextExtractor(HTMLParser):
+    """Strip HTML tags/scripts/styles into readable plain text for To Do notes."""
+
+    _SKIP_TAGS = frozenset({"script", "style", "head"})
+    _BLOCK_TAGS = frozenset({"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"})
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._skip_depth = 0
+        self._parts = []
+
+    def handle_starttag(self, tag, _attrs):
+        name = tag.lower()
+        if name in self._SKIP_TAGS:
+            self._skip_depth += 1
+        elif name in self._BLOCK_TAGS and self._skip_depth == 0:
+            self._parts.append("\n")
+
+    def handle_endtag(self, tag):
+        name = tag.lower()
+        if name in self._SKIP_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif name in self._BLOCK_TAGS and self._skip_depth == 0:
+            self._parts.append("\n")
+
+    def handle_data(self, data):
+        if self._skip_depth == 0:
+            self._parts.append(data)
+
+    def get_text(self):
+        lines = [re.sub(r"[ \t\xa0]+", " ", line).strip() for line in "".join(self._parts).splitlines()]
+        collapsed = "\n".join(line for line in lines if line)
+        return text_value(collapsed, 10000)
+
+
+def graph_body_text(body):
+    if not isinstance(body, dict):
+        return ""
+    content = body.get("content")
+    if not isinstance(content, str):
+        return ""
+    if str(body.get("contentType") or "").strip().lower() == "html":
+        parser = _PlainTextExtractor()
+        parser.feed(content)
+        parser.close()
+        return parser.get_text()
+    return text_value(content, 10000)
+
+
+def _format_mail_header(item):
+    if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip():
+        raise ProviderError("Outlook returned an email header without an identifier.")
+    address = (item.get("from") or {}).get("emailAddress") or {}
+    return {
+        "id": item["id"],
+        "subject": text_value(item.get("subject"), 200) or "Untitled message",
+        "sender": text_value(address.get("address") or address.get("name"), 200),
+        "received": item.get("receivedDateTime"),
+    }
 
 
 def resolve_zone(name, fallback_zone):
