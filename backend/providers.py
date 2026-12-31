@@ -327,7 +327,12 @@ class Providers:
                 feeds, payload = self.desktop_outlook_snapshot(zone, requested)
                 feeds.setdefault("outlook-tasks", {})
                 if self.cipher is None:
-                    self.cipher = Fernet(local_token_key(self.key_path))
+                    try:
+                        self.cipher = Fernet(local_token_key(self.key_path))
+                    except (OSError, ValueError):
+                        raise ProviderError(
+                            "Daymark could not access its local encryption key. Your previous data is still available."
+                        ) from None
                 counts = self.store.install_provider_snapshot(
                     "microsoft", previous["token"] if previous else None,
                     "desktop:" + self.seal(payload), feeds, datetime.now(timezone.utc).isoformat(),
