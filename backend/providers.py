@@ -960,12 +960,26 @@ def google_event_time(bound):
     return dt0.isoformat()
 
 
+_GOOGLE_DUE_TIMESTAMP = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?P<offset>Z|[+-](?P<oh>\d{2}):(?P<om>\d{2}))"
+)
+
+
 def google_due_date(value):
-    """Validate a Google Tasks RFC 3339 due string and return YYYY-MM-DD or None.
+    """Validate a Google Tasks due value under Daymark's supported timestamp profile.
 
     Google Tasks discards the time component and encodes date-only deadlines as
     midnight UTC (YYYY-MM-DDT00:00:00.000Z), so the date component is preserved
-    after strict parsing. Malformed or non-string values fail closed.
+    directly without converting across user time zones.
+
+    This enforces Daymark's supported profile rather than comprehensive RFC 3339
+    compliance: accepts None, exact zero-padded YYYY-MM-DD, or timestamps with
+    uppercase 'T', seconds (optional fractional seconds), and uppercase 'Z' or
+    '±HH:MM' where offset hours are 00-23 and minutes are 00-59. Offset components
+    are checked before datetime.fromisoformat() so malformed offsets cannot be
+    silently normalized. Intentionally rejects lowercase 't'/'z', space
+    separators, offset-free timestamps, leap-second '60', invalid leap days, and
+    non-string values.
     """
     if value is None:
         return None
@@ -974,9 +988,18 @@ def google_due_date(value):
     text = value.strip()
     if len(text) == 10:
         return as_day(text).isoformat()
-    if "T" not in text:
+    match = _GOOGLE_DUE_TIMESTAMP.fullmatch(text)
+    if not match:
         raise ValueError("Invalid Google task due date")
-    return datetime.fromisoformat(text).date().isoformat()
+    if match.group("offset") != "Z":
+        offset_hours = int(match.group("oh"))
+        offset_minutes = int(match.group("om"))
+        if offset_hours > 23 or offset_minutes > 59:
+            raise ValueError("Invalid Google task due date")
+    parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if parsed.tzinfo is None or parsed.utcoffset() is None or abs(parsed.utcoffset()) >= timedelta(hours=24):
+        raise ValueError("Invalid Google task due date")
+    return parsed.date().isoformat()
 
 
 class _PlainTextExtractor(HTMLParser):
