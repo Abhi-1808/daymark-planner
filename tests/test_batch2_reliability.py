@@ -327,6 +327,7 @@ class Batch2ReliabilityTests(unittest.TestCase):
             if path.endswith("/tasks"):
                 self.assertEqual(request.url.params.get("showCompleted"), "true")
                 self.assertEqual(request.url.params.get("showHidden"), "true")
+                self.assertEqual(request.url.params.get("showAssigned"), "true")
                 return httpx.Response(200, json={"kind": "tasks#tasks", "items": [
                     {"id": "t1", "title": "HW 1", "due": "2026-12-20T00:00:00.000Z", "status": "completed"},
                     {"id": "t2", "title": "Deleted", "deleted": True},
@@ -442,6 +443,88 @@ class Batch2ReliabilityTests(unittest.TestCase):
                 self.providers.sync("google")
                 self.assertEqual(self.store.sync_states()["google"]["state"], "error")
                 self.assertEqual(self.store.snapshot()["records"], saved)
+
+    def test_google_tasks_includes_assigned_tasks_lifecycle_and_isolation(self):
+        self._connect_google()
+        seen_params = []
+        state = {"phase": "initial"}
+
+        def handler(request):
+            path = request.url.path
+            if path.endswith("/calendarList"):
+                return httpx.Response(200, json={"kind": "calendar#calendarList", "items": []})
+            if path.endswith("/lists"):
+                return httpx.Response(200, json={"kind": "tasks#taskLists", "items": [{"id": "tl-main"}]})
+            if path.endswith("/tasks"):
+                params = request.url.params
+                seen_params.append(dict(params))
+                # Mimic Google Tasks API: assigned tasks are returned ONLY when showAssigned=true.
+                include_assigned = params.get("showAssigned") == "true"
+                if "pageToken" not in params:
+                    items = [
+                        {"id": "ordinary-1", "title": "Ordinary active", "status": "needsAction", "due": "2027-01-07T00:00:00.000Z"},
+                    ]
+                    if include_assigned:
+                        items.append({
+                            "id": "assigned-chat",
+                            "title": "Chat assigned task",
+                            "status": "completed" if state["phase"] == "completed" else "needsAction",
+                            "due": "2027-01-09T00:00:00.000Z",
+                            "deleted": state["phase"] == "deleted",
+                            "assignmentInfo": {"surfaceType": "SPACE", "linkToTask": "https://chat.google.com/room/example"},
+                        })
+                    return httpx.Response(200, json={"kind": "tasks#tasks", "items": items, "nextPageToken": "p2"})
+                items = [
+                    {"id": "ordinary-done", "title": "Ordinary completed", "status": "completed", "due": "2027-01-05T00:00:00.000Z"},
+                ]
+                if include_assigned and state["phase"] != "deleted":
+                    items.append({
+                        "id": "assigned-doc",
+                        "title": "Doc assigned task",
+                        "status": "needsAction",
+                        "due": "2027-01-11T00:00:00.000Z",
+                        "assignmentInfo": {"surfaceType": "DOCUMENT"},
+                    })
+                return httpx.Response(200, json={"kind": "tasks#tasks", "items": items})
+            self.fail(str(request.url))
+
+        self.providers.transport = httpx.MockTransport(handler)
+
+        # 1. Initial paginated sync returns ordinary + assigned tasks with showAssigned=true on every page.
+        self.providers.sync("google")
+        self.assertEqual(len(seen_params), 2)
+        for params in seen_params:
+            self.assertEqual(params.get("showCompleted"), "true")
+            self.assertEqual(params.get("showHidden"), "true")
+            self.assertEqual(params.get("showAssigned"), "true")
+        records = self.store.snapshot()["records"]
+        by_title = {r["title"]: r for r in records}
+        self.assertEqual(set(by_title), {"Ordinary active", "Ordinary completed", "Chat assigned task", "Doc assigned task"})
+        self.assertEqual((by_title["Chat assigned task"]["due"], by_title["Chat assigned task"]["done"]), ("2027-01-09", False))
+        self.assertEqual((by_title["Doc assigned task"]["due"], by_title["Doc assigned task"]["done"]), ("2027-01-11", False))
+
+        # 2. Repeat sync creates no duplicates and preserves exact records.
+        self.providers.sync("google")
+        repeat = self.store.snapshot()["records"]
+        self.assertEqual(repeat, records)
+        self.assertEqual(len(repeat), 4)
+
+        # 3. Completing an assigned task updates done=True cleanly.
+        state["phase"] = "completed"
+        self.providers.sync("google")
+        comp = {r["title"]: r for r in self.store.snapshot()["records"]}
+        self.assertTrue(comp["Chat assigned task"]["done"])
+        self.assertFalse(comp["Doc assigned task"]["done"])
+
+        # 4. Deletion (deleted=True and omitted) removes assigned tasks while retaining ordinary tasks.
+        state["phase"] = "deleted"
+        self.providers.sync("google")
+        remaining = {r["title"] for r in self.store.snapshot()["records"]}
+        self.assertEqual(remaining, {"Ordinary active", "Ordinary completed"})
+
+        # 5. Reconnecting a different Google account (google_sub mismatch) clears all prior records safely.
+        self.store.connect("google", self.providers.seal({"access_token": "other", "refresh_token": "r2", "expires_at": 9999999999, "scope": "openid https://www.googleapis.com/auth/tasks.readonly", "google_sub": "sub-other"}), keep_records=False)
+        self.assertEqual(self.store.snapshot()["records"], [])
 
     def test_bennett_sso_redirect_html_body_and_size_limit(self):
         start = (date.today() + timedelta(days=1)).strftime("%Y%m%d")
