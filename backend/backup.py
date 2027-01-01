@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, StrictInt, model_validator
 
 from .models import Input, Preferences, Record
 
@@ -14,7 +14,7 @@ class BackupRecord(Record):
     id: str = Field(pattern=r"^[a-f0-9]{32}$")
     source: Source
     external_id: str | None = None
-    modified: int = Field(ge=0, le=2**63 - 1)
+    modified: StrictInt = Field(ge=0, le=2**63 - 1)
 
 
 class BackupDismissal(Input):

@@ -112,6 +112,14 @@ class Store:
             conn.execute("ALTER TABLE sync_state ADD COLUMN attempt_id TEXT")
         conn.commit()
 
+    @staticmethod
+    def _restore_ready(conn):
+        return not (
+            conn.execute("SELECT 1 FROM records LIMIT 1").fetchone()
+            or conn.execute("SELECT 1 FROM connections LIMIT 1").fetchone()
+            or conn.execute("SELECT 1 FROM sync_state WHERE state='running' LIMIT 1").fetchone()
+        )
+
     def snapshot(self, with_connections=False):
         with self.tx() as conn:
             conn.execute("BEGIN")
@@ -119,6 +127,7 @@ class Store:
             if with_connections:
                 rows = conn.execute("SELECT provider, token, synced, error FROM connections").fetchall()
                 snapshot["connections"] = {row["provider"]: dict(row) for row in rows}
+                snapshot["can_restore"] = self._restore_ready(conn)
             return snapshot
 
     def revision(self):
@@ -174,9 +183,7 @@ class Store:
     def restore_backup(self, backup, *, session):
         with self.tx() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            if not self.session_active(conn, session) or conn.execute("SELECT 1 FROM records LIMIT 1").fetchone() or (
-                    conn.execute("SELECT 1 FROM connections LIMIT 1").fetchone()
-                    or conn.execute("SELECT 1 FROM sync_state WHERE state='running' LIMIT 1").fetchone()):
+            if not self.session_active(conn, session) or not self._restore_ready(conn):
                 return False
             conn.execute("DELETE FROM dismissed")
             conn.execute("DELETE FROM sync_state")
