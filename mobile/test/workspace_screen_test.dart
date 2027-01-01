@@ -1,5 +1,3 @@
-// ignore_for_file: depend_on_referenced_packages
-
 import 'package:daymark_mobile/main.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -142,11 +140,13 @@ class _FakeUrlLauncher extends UrlLauncherPlatform {
 void main() {
   late _FakeWebViewPlatform webView;
   late _FakeUrlLauncher urlLauncher;
+  late WebViewPlatform? originalWebView;
   late UrlLauncherPlatform originalUrlLauncher;
 
   final endpoint = Uri.parse('https://planner.example.net/');
 
   setUp(() {
+    originalWebView = WebViewPlatform.instance;
     originalUrlLauncher = UrlLauncherPlatform.instance;
     webView = _FakeWebViewPlatform();
     urlLauncher = _FakeUrlLauncher();
@@ -155,6 +155,11 @@ void main() {
   });
 
   tearDown(() {
+    // WebViewPlatform.instance asserts non-null, so restore it whenever a
+    // platform implementation was registered prior to the test.
+    if (originalWebView != null) {
+      WebViewPlatform.instance = originalWebView!;
+    }
     UrlLauncherPlatform.instance = originalUrlLauncher;
   });
 
