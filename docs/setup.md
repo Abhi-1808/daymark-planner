@@ -169,4 +169,9 @@ Keep the backend listening on `127.0.0.1:8000`. On a host with Tailscale, use [T
 tailscale serve --bg http://127.0.0.1:8000
 ```
 
-Set `DAYMARK_ORIGIN` to the exact HTTPS address reported by Tailscale, set a unique `DAYMARK_PASSWORD` of at least 12 characters, and restart the backend. Register the HTTPS callbacks for any connected providers. Open the HTTPS address on your phone with Tailscale active and use your browser's install or home-screen action. Keep the host running to sync or make changes.
+Set `DAYMARK_ORIGIN` to the exact HTTPS address reported by Tailscale, set a unique `DAYMARK_PASSWORD` of at least 12 characters, and restart the backend. Register the HTTPS callbacks for any connected providers. Open the HTTPS address on your phone with Tailscale active and use your browser's install or home-screen action, or use the [Android companion client](../mobile/README.md). Keep the host running to sync or make changes.
+
+> **Connector limitations when `DAYMARK_ORIGIN` uses HTTPS (`cfg.secure = True`):** localhost-only desktop integrations are disabled on non-loopback HTTPS origins (`backend/config.py`, `backend/main.py`):
+> - Local desktop public-client OAuth (Google/Microsoft local keys) requires `http://localhost:...`.
+> - Classic Outlook COM reading and local Bennett LMS Playwright sign-in capture are available only on loopback HTTP origins.
+> - Password-protected workspaces (`DAYMARK_PASSWORD` set) disable IndexedDB offline planner snapshots, so reopening requires reaching the server.

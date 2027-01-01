@@ -1,6 +1,6 @@
 # Daymark — release status
 
-Last verified: 2026-12-29 · branch `recover-connectors`
+Last verified: 2027-01-02 · `main @ f2afff6b2565328dcbca234d9502dfc37bc8d947` (after PR #47 merge `f76fe8d` and PR #48 merge `f2afff6`; earlier baseline `main @ 4a9be0337dee97ac8bdb81e85c45e3cad259b2b8` preserved below)
 
 This page tracks beta readiness. Completed code work is separated from work
 that still needs provider access, a packaging decision, or physical hardware.
@@ -8,21 +8,23 @@ Open blockers are tracked in the linked GitHub issues. For the investigation
 history behind these decisions, see the [research and audit history](research/README.md).
 The phased plan is in the [recovery roadmap](roadmap.md).
 
-## Latest local verification
+## Latest verification (`main @ f2afff6b2565328dcbca234d9502dfc37bc8d947`, 2027-01-02)
 
 | Check | Result |
 | --- | --- |
-| Backend, connector and release-safety tests | **71 passed** |
-| Frontend tests | **11 passed** |
-| Frontend production build | Passed with Vite 7.3.8 after `npm ci` |
-| Chromium browser smoke | Passed |
-| Python dependency audit | No known vulnerabilities in the runtime and desktop locks |
-| Frontend dependency audit | No known vulnerabilities |
-| Android debug APK (local machine) | Blocked: NDK `28.2.13676358` is missing; the installed SDK CLI could not resolve the package |
+| Mobile Flutter analysis (`flutter analyze --no-pub`) | **No issues found** (on integrated `main @ f2afff6`) |
+| Mobile Flutter tests (`flutter test --no-pub`) | **10 passed** (after PR #47 `f76fe8d` and PR #48 `f2afff6` merged) |
+| CI debug APK (`android-arm64`) | Built in CI using pinned Flutter `3.50.1`, JDK `21`, and NDK `28.2.13676358` |
+| Local debug APKs (`android-arm64`, `android-x64`) | Built locally (Flutter `3.50.3`, NDK `28.2.13676358`); `android-x64` used for API 37 emulator verification |
+| Android emulator (`Medium_Phone_API_37.0`, `x86_64`, API 37) | Application shell & native `uiautomator` accessibility-tree verified (`android-x64` debug APK; see [#2](https://github.com/Abhi-1808/daymark-planner/issues/2) and PR #48) |
+| Android physical device & TalkBack speech | **Not tested** (no physical Android device connected) |
+| Android release APK / store signing | **Not configured / unattempted** (tracked separately in [#39](https://github.com/Abhi-1808/daymark-planner/issues/39)) |
 
-CI now explicitly requests the pinned Android NDK before building. The local
-device list contains no Android device, so physical-device testing remains
-open. No provider live-account verification was performed in this check.
+> **Prior verification baseline (`2027-01-02`, `main @ 4a9be0337dee97ac8bdb81e85c45e3cad259b2b8`, PR #46 merge, CI [`53215540559`](https://github.com/Abhi-1808/daymark-planner/actions/runs/53215540559)):** backend `138 passed`, frontend `14 passed`, Flutter `8 passed` (prior to PR #47 and PR #48), Vite 7.3.8 production build passed, Chromium browser smoke passed (incl. multi-week CSV/ICS UI lifecycle + server-restart persistence), dependency audits clean in CI.
+>
+> **Historical baseline (`2026-12-29`, branch `recover-connectors`):** backend `71 passed`, frontend `11 passed`, Vite 7.3.8 build passed, browser smoke passed, audits clean, local Android debug APK previously blocked by missing NDK `28.2.13676358` (since resolved locally and in CI).
+
+No physical Android device has been tested yet. Real-account connector verification status is tracked in [live-provider-verification.md](live-provider-verification.md) and open issues [#1](https://github.com/Abhi-1808/daymark-planner/issues/1), [#16](https://github.com/Abhi-1808/daymark-planner/issues/16)–[#23](https://github.com/Abhi-1808/daymark-planner/issues/23).
 
 ## Completed backlog items
 
@@ -91,7 +93,7 @@ flowchart TD
 | 5 | P0 if automatic MyCamu is required | Blocked — [issue #3](https://github.com/Abhi-1808/daymark-planner/issues/3) | Obtain a provider-approved student API, personal ICS subscription, or confirmation of a complete M365 timetable. Do not bypass portal restrictions. Until then use authorized imports or confirmed calendar sources. |
 | 6 | P1 | Not implemented — [issue #4](https://github.com/Abhi-1808/daymark-planner/issues/4) | Choose and build a Windows installer, bundle the app/runtime and publisher-owned public OAuth metadata, add CI packaging, and clean-profile install/uninstall tests. |
 | 7 | P1 | Pending — [issue #1](https://github.com/Abhi-1808/daymark-planner/issues/1) | Verify Microsoft Graph, Google, Classic Outlook and Bennett behavior with consenting real accounts, including restart, refresh, account switch, cancellation and revocation. |
-| 8 | P1 if Android is in scope | Partially blocked — [issue #2](https://github.com/Abhi-1808/daymark-planner/issues/2) | CI now explicitly installs NDK `28.2.13676358`; the local SDK package source did not resolve it, and real-device smoke testing still needs an Android device. |
+| 8 | P1 if Android is in scope | Partially verified (emulator only) — [issue #2](https://github.com/Abhi-1808/daymark-planner/issues/2) | CI builds the `android-arm64` debug APK with NDK `28.2.13676358`; `android-arm64` and `android-x64` debug APKs have been built locally (`android-x64` used for API 37 emulator verification). Physical-device verification, TalkBack speech, and connected-server Android flows remain open. Release signing/R8/ABI splits are tracked separately in [#39](https://github.com/Abhi-1808/daymark-planner/issues/39). |
 
 ## Beta release gates
 

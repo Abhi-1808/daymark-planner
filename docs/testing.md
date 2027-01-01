@@ -33,6 +33,25 @@ python tests/browser_smoke.py
 All provider tests use fixtures and synthetic data, so they run without campus
 or personal accounts.
 
+## Mobile / Flutter client tests (`mobile/`)
+
+CI runs the Android job on `ubuntu-latest` with Temurin JDK `21`, Flutter `3.50.1`, and pinned Android NDK `28.2.13676358` (`.github/workflows/checks.yml`):
+
+```bash
+cd mobile
+flutter pub get
+flutter analyze --no-pub
+flutter test --no-pub
+
+# CI target ABI (debug APK)
+flutter build apk --debug --target-platform android-arm64 --no-pub
+
+# x86_64 emulator ABI (debug APK)
+flutter build apk --debug --target-platform android-x64 --no-pub
+```
+
+Widget tests use platform-interface fakes (`url_launcher_platform_interface` and `webview_flutter_platform_interface`) and do **not** verify native Android PlatformView accessibility, TalkBack speech, physical-device behavior, or release builds. See [mobile/README.md](../mobile/README.md) and [release status](release-status.md).
+
 ## Testing without a real account
 
 1. Start Daymark and choose **Load sample data** in Calendar. The sample
