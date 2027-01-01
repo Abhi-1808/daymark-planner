@@ -198,6 +198,22 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
             ("lead_apos_space_formula", "' =keep_space_formula"),
             ("lead_apos_plain", "'ordinary"),
         ]
+        expected_labels = {label for label, _ in cases}
+        self.assertEqual(len(expected_labels), len(cases))
+
+        def checked_by_course(rows, labels_expected):
+            rows = list(rows)
+            labels = [row["course"] for row in rows]
+            self.assertEqual(len(rows), len(labels_expected))
+            self.assertEqual(set(labels), labels_expected)
+            self.assertEqual(len(set(labels)), len(labels))
+            return {row["course"]: row for row in rows}
+
+        def read_csv_checked(raw_bytes, labels_expected):
+            reader = csv.DictReader(io.StringIO(raw_bytes.decode("utf-8"), newline=""))
+            self.assertEqual(tuple(reader.fieldnames), (*CSV_FIELDS, "source"))
+            return checked_by_course(reader, labels_expected)
+
         # Verify repeated HTTP export -> re-import cycles do not accumulate leading apostrophes
         cfg1 = self.make_config("trip1.sqlite3")
         with self.client(cfg1) as c1:
@@ -205,40 +221,38 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
                 r = c1.post("/api/records", json={"kind": "task", "title": text, "notes": text, "course": label})
                 self.assertEqual(r.status_code, 201, label)
             csv1 = c1.get("/api/export.csv").content
-            exported_rows = {r["course"]: r for r in csv.DictReader(io.StringIO(csv1.decode("utf-8"), newline=""))}
+            m1 = read_csv_checked(csv1, expected_labels)
             for label, text in cases:
                 if label == "lead_apos_plain":
-                    self.assertEqual(exported_rows[label]["title"], text)
+                    self.assertEqual(m1[label]["title"], text)
+                    self.assertEqual(m1[label]["notes"], text)
                 else:
-                    self.assertEqual(exported_rows[label]["title"], "'" + text, label)
+                    self.assertEqual(m1[label]["title"], "'" + text, label)
+                    self.assertEqual(m1[label]["notes"], "'" + text, label)
 
         cfg2 = self.make_config("trip2.sqlite3")
         with self.client(cfg2) as c2:
             self.assertEqual(c2.post("/api/import/csv?format=csv", content=csv1).status_code, 200)
-            ws2 = {r["course"]: (r["title"], r["notes"]) for r in c2.get("/api/workspace").json()["records"]}
+            ws2 = checked_by_course(c2.get("/api/workspace").json()["records"], expected_labels)
             csv2 = c2.get("/api/export.csv").content
             for label, text in cases:
-                self.assertEqual(ws2[label], (text, text), f"trip1 mismatch for {label}")
+                self.assertEqual((ws2[label]["title"], ws2[label]["notes"]), (text, text), f"trip1 mismatch for {label}")
 
         cfg3 = self.make_config("trip3.sqlite3")
         with self.client(cfg3) as c3:
             self.assertEqual(c3.post("/api/import/csv?format=csv", content=csv2).status_code, 200)
-            ws3 = {r["course"]: (r["title"], r["notes"]) for r in c3.get("/api/workspace").json()["records"]}
+            ws3 = checked_by_course(c3.get("/api/workspace").json()["records"], expected_labels)
             csv3 = c3.get("/api/export.csv").content
             for label, text in cases:
-                self.assertEqual(ws3[label], (text, text), f"trip2 apostrophe drift for {label}")
-        # Verify order-independent CSV stability: csv1 has source='manual'; csv2 and csv3 have source='csv'
-        # (Store.read_snapshot orders by modified, id; batched imports can tie on coarse Windows clocks.)
-        def read_csv_map(raw_bytes):
-            reader = csv.DictReader(io.StringIO(raw_bytes.decode("utf-8"), newline=""))
-            return tuple(reader.fieldnames), {r["course"]: r for r in reader}
+                self.assertEqual((ws3[label]["title"], ws3[label]["notes"]), (text, text), f"trip2 apostrophe drift for {label}")
 
-        f1, m1 = read_csv_map(csv1)
-        f2, m2 = read_csv_map(csv2)
-        f3, m3 = read_csv_map(csv3)
-        self.assertEqual((f1, f2, f3), ((*CSV_FIELDS, "source"),) * 3)
+        # Verify order-independent CSV stability: trip1 has source='manual'; trip2 and trip3 have source='csv'
+        # (Store.read_snapshot orders by modified, id; batched imports can tie on coarse Windows clocks.)
+        m2 = read_csv_checked(csv2, expected_labels)
+        m3 = read_csv_checked(csv3, expected_labels)
         self.assertEqual({k: v["source"] for k, v in m1.items()}, {label: "manual" for label, _ in cases})
         self.assertEqual({k: v["source"] for k, v in m2.items()}, {label: "csv" for label, _ in cases})
+        self.assertEqual({k: v["source"] for k, v in m3.items()}, {label: "csv" for label, _ in cases})
         self.assertEqual(
             {k: {col: val for col, val in v.items() if col != "source"} for k, v in m1.items()},
             {k: {col: val for col, val in v.items() if col != "source"} for k, v in m2.items()},
@@ -256,6 +270,8 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
                 ("spaces_eq", "  =unsafe"),
                 ("spaces_fw_minus", "  \uff0dunsafe"),
             ]
+            expected_legacy_labels = {label for label, _ in legacy_values}
+            self.assertEqual(len(expected_legacy_labels), len(legacy_values))
             with store.tx() as conn:
                 for idx, (label, val) in enumerate(legacy_values):
                     rec = Record(kind="task", title=label).model_dump()
@@ -264,8 +280,8 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
                     rec["due"] = val
                     conn.execute("INSERT INTO records VALUES (?, '=evil', NULL, ?, ?)",
                                  (f"{idx:032x}", json.dumps(rec), 1700000000000000000 + idx))
-            raw_csv = lc.get("/api/export.csv").content.decode("utf-8")
-            rows = {r["course"]: r for r in csv.DictReader(io.StringIO(raw_csv, newline=""))}
+            raw_csv_bytes = lc.get("/api/export.csv").content
+            rows = read_csv_checked(raw_csv_bytes, expected_legacy_labels)
             for label, val in legacy_values:
                 self.assertEqual(rows[label]["title"], "'" + val, label)
                 self.assertEqual(rows[label]["due"], "'" + val, label)
@@ -347,11 +363,41 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
             self.assertEqual(col.post("/api/records", json={"kind": "task", "title": "Same Key", "due": "2027-01-19", "notes": "A"}).status_code, 201)
             self.assertEqual(col.post("/api/records", json={"kind": "task", "title": "Same Key", "due": "2027-01-19", "notes": "B"}).status_code, 201)
             csv_col = col.get("/api/export.csv").content
+        def stable_workspace(client):
+            response = client.get("/api/workspace")
+            self.assertEqual(response.status_code, 200)
+            workspace = response.json()
+            return {
+                key: workspace[key]
+                for key in (
+                    "records",
+                    "preferences",
+                    "dismissed",
+                    "revision",
+                    "connections",
+                    "can_restore",
+                )
+            }
+
         col_dst_cfg = self.make_config("col-dst.sqlite3")
         with self.client(col_dst_cfg) as cdst:
+            sentinel = cdst.post("/api/records", json={
+                "kind": "task", "title": "Sentinel Preserved", "due": "2027-01-25", "notes": "must survive",
+            })
+            self.assertEqual(sentinel.status_code, 201)
+            prefs = cdst.put("/api/preferences", json={
+                "name": "Collision Guard",
+                "timezone": "Europe/London",
+                "buffer": 20,
+                "day_start": 7,
+                "day_end": 22,
+            })
+            self.assertEqual(prefs.status_code, 200)
+            before = stable_workspace(cdst)
             res = cdst.post("/api/import/csv?format=csv", content=csv_col)
             self.assertEqual(res.status_code, 422)
             self.assertIn("Conflicting rows share the same identity", res.json()["detail"])
+            self.assertEqual(stable_workspace(cdst), before)
 
 
 if __name__ == "__main__":
