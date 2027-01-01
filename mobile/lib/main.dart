@@ -413,7 +413,13 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              WebViewWidget(controller: _controller),
+              Offstage(
+                offstage: _failed,
+                child: ExcludeSemantics(
+                  excluding: _failed,
+                  child: WebViewWidget(controller: _controller),
+                ),
+              ),
               if (_failed)
                 ColoredBox(
                   color: Theme.of(context).scaffoldBackgroundColor,

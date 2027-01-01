@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 class _FakeWebViewPlatform extends WebViewPlatform {
@@ -11,6 +12,8 @@ class _FakeWebViewPlatform extends WebViewPlatform {
   bool canGoBackValue = false;
 
   final List<Uri> loadRequests = <Uri>[];
+  int controllerCreations = 0;
+  int webViewWidgetCreations = 0;
   int reloadCalls = 0;
   int goBackCalls = 0;
 
@@ -29,7 +32,10 @@ class _FakeWebViewPlatform extends WebViewPlatform {
   @override
   PlatformWebViewController createPlatformWebViewController(
     PlatformWebViewControllerCreationParams params,
-  ) => _FakeWebViewController(params, this);
+  ) {
+    controllerCreations += 1;
+    return _FakeWebViewController(params, this);
+  }
 
   @override
   PlatformNavigationDelegate createPlatformNavigationDelegate(
@@ -39,7 +45,10 @@ class _FakeWebViewPlatform extends WebViewPlatform {
   @override
   PlatformWebViewWidget createPlatformWebViewWidget(
     PlatformWebViewWidgetCreationParams params,
-  ) => _FakeWebViewWidget(params);
+  ) {
+    webViewWidgetCreations += 1;
+    return _FakeWebViewWidget(params);
+  }
 }
 
 class _FakeWebViewController extends PlatformWebViewController {
@@ -424,4 +433,79 @@ void main() {
     ]);
     expect(find.text('second.example.net'), findsOneWidget);
   });
+
+  testWidgets(
+    'error overlay hides WebView from semantics/stage and recovery restores it without duplicates',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceScreen(endpoint: endpoint, changeServer: () {}),
+        ),
+      );
+      await tester.pump();
+
+      final webViewFinder = find.byType(WebViewWidget, skipOffstage: false);
+      final offstageFinder = find
+          .ancestor(
+            of: webViewFinder,
+            matching: find.byType(Offstage, skipOffstage: false),
+          )
+          .first;
+      final excludeFinder = find
+          .ancestor(
+            of: webViewFinder,
+            matching: find.byType(ExcludeSemantics, skipOffstage: false),
+          )
+          .first;
+      expect(tester.widget<Offstage>(offstageFinder).child, isA<ExcludeSemantics>());
+
+      // Initial healthy state: WebView is visible and included in semantics.
+      expect(tester.widget<Offstage>(offstageFinder).offstage, isFalse);
+      expect(tester.widget<ExcludeSemantics>(excludeFinder).excluding, isFalse);
+      expect(webView.controllerCreations, 1);
+
+      // Main-frame failure: WebView is hidden & excluded while overlay controls stay accessible.
+      webView.onWebResourceError!(
+        const WebResourceError(
+          errorCode: -2,
+          description: 'host lookup',
+          isForMainFrame: true,
+        ),
+      );
+      await tester.pump();
+      expect(tester.widget<Offstage>(offstageFinder).offstage, isTrue);
+      expect(tester.widget<ExcludeSemantics>(excludeFinder).excluding, isTrue);
+      expect(find.text('Could not reach your Daymark server.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Change server'), findsOneWidget);
+
+      // Retry preserves the single controller and re-shows WebView when page loads.
+      webView.initialUrl = 'chrome-error://chromewebdata/';
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(webView.controllerCreations, 1);
+      expect(tester.widget<Offstage>(offstageFinder).offstage, isFalse);
+      expect(tester.widget<ExcludeSemantics>(excludeFinder).excluding, isFalse);
+
+      // Failing again re-hides WebView; page start + finish restores it with no stale overlay.
+      webView.onWebResourceError!(
+        const WebResourceError(
+          errorCode: -2,
+          description: 'host lookup',
+          isForMainFrame: true,
+        ),
+      );
+      await tester.pump();
+      expect(tester.widget<Offstage>(offstageFinder).offstage, isTrue);
+      expect(tester.widget<ExcludeSemantics>(excludeFinder).excluding, isTrue);
+
+      webView.onPageStarted!('https://planner.example.net/');
+      webView.onPageFinished!('https://planner.example.net/');
+      await tester.pump();
+      expect(webView.controllerCreations, 1);
+      expect(find.text('Could not reach your Daymark server.'), findsNothing);
+      expect(tester.widget<Offstage>(offstageFinder).offstage, isFalse);
+      expect(tester.widget<ExcludeSemantics>(excludeFinder).excluding, isFalse);
+    },
+  );
 }
