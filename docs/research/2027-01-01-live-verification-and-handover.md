@@ -81,3 +81,18 @@ It complements (without duplicating) the [Phase 01 connector qualification matri
 ## 6. Local Preservation Note
 
 All pre-existing local repositories, worktrees, legacy directories, OAuth client metadata files, and disposable live-verification SQLite databases remain preserved and untouched outside version control. None are committed to GitHub.
+
+---
+
+## 7. Follow-Up Addendum — Phase 2 Closeout (2027-01-01, `main @ 7d96985`)
+
+*(Original Workstream I sections above are preserved unchanged as historical record at `b0b784e`.)*
+
+- **Baseline advance:** `b0b784e` → `cbc2676` (PR #34 handover) → `122123a` (PR #35 Android widget tests, `8/8` mobile tests) → **`7d96985d024e891b7249e46152cc49664292dcc7`** (Phase 2 complete; post-merge CI [`53071065284`](https://github.com/Abhi-1808/daymark-planner/actions/runs/53071065284) **success**).
+- **Phase 2 PRs merged (synthetic qualification only — see [docs/phase2-import-export-qualification.md](../phase2-import-export-qualification.md)):**
+  - **PR #40** (`bb1165d495e4646dacc9a6af406937edf2efedc5`, CI [`53066072397`](https://github.com/Abhi-1808/daymark-planner/actions/runs/53066072397)): backup/restore contract (`can_restore`), `StrictInt` `modified`, `tests/test_backup_restore.py`, Playwright `restore_contract()`.
+  - **PR #41** (`ff673e728df319194c6e3e0494723831848bc4fa`, CI [`53068708501`](https://github.com/Abhi-1808/daymark-planner/actions/runs/53068708501)): direct CSV/ICS endpoint qualification, CSV compact/non-`T` date fix, exact `10,000`/`10,001` row and `2,000,000`/`2,000,001` byte boundaries, failure retention (`tests/test_direct_imports.py`).
+  - **PR #42** (`7d96985d024e891b7249e46152cc49664292dcc7`, CI [`53071065284`](https://github.com/Abhi-1808/daymark-planner/actions/runs/53071065284)): HTTP CSV round-trip, formula-prefix/fullwidth/apostrophe escaping, provenance/auth checks, atomic identity-collision rejection (`tests/test_csv_roundtrip.py`).
+- **Issue `#23` (`CON-09`) status corrected:** `#23` was closed at `2027-01-01T01:00:40Z` upon PR #40 merge without real institutional-export evidence and has been **reopened** until authorized real CSV/ICS exports, multi-week UI workflow, restart/invalid-upload UI checks, and named spreadsheet-application testing pass.
+- **Current test baseline at `7d96985`:** **137** backend (`unittest`), **14** frontend (`node --test`), **8** mobile (`flutter test`).
+- **New Android tracking issues opened during Workstream II Phase 1 (parent [#2](https://github.com/Abhi-1808/daymark-planner/issues/2)):** [#36](https://github.com/Abhi-1808/daymark-planner/issues/36) (`AND-A11Y-01`), [#37](https://github.com/Abhi-1808/daymark-planner/issues/37) (`AND-UX-01`), [#38](https://github.com/Abhi-1808/daymark-planner/issues/38) (`AND-DOC-01`), [#39](https://github.com/Abhi-1808/daymark-planner/issues/39) (`AND-REL-01`).
