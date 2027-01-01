@@ -127,6 +127,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
   final _form = GlobalKey<FormState>();
   late final _input = TextEditingController(text: widget.initial?.origin);
   bool _saving = false;
+  bool _submitted = false;
   String? _error;
 
   @override
@@ -136,7 +137,9 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
   }
 
   Future<void> _submit() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    if (_saving) return;
+    if (!_submitted) setState(() => _submitted = true);
+    if (!_form.currentState!.validate()) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -167,6 +170,9 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                   padding: const EdgeInsets.all(24),
                   child: Form(
                     key: _form,
+                    autovalidateMode: _submitted
+                        ? AutovalidateMode.onUserInteraction
+                        : AutovalidateMode.disabled,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
