@@ -147,8 +147,13 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
             self.assertEqual(exported.headers.get("cache-control"), "no-store")
             self.assertEqual(exported.headers.get("x-content-type-options"), "nosniff")
             csv_bytes = exported.content
+            self.assertTrue(csv_bytes.startswith(b"\xef\xbb\xbf"))
+            self.assertFalse(csv_bytes[3:].startswith(b"\xef\xbb\xbf"))
+            self.assertEqual(int(exported.headers["content-length"]), len(csv_bytes))
             self.assertIn(b"\r\n", csv_bytes)
-            reader = csv.DictReader(io.StringIO(csv_bytes.decode("utf-8"), newline=""))
+            decoded = csv_bytes.decode("utf-8-sig")
+            self.assertFalse(decoded.startswith("\ufeff"))
+            reader = csv.DictReader(io.StringIO(decoded, newline=""))
             self.assertEqual(tuple(reader.fieldnames), (*CSV_FIELDS, "source"))
             for col in ("id", "external_id", "modified"):
                 self.assertNotIn(col, reader.fieldnames)
@@ -210,7 +215,11 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
             return {row["course"]: row for row in rows}
 
         def read_csv_checked(raw_bytes, labels_expected):
-            reader = csv.DictReader(io.StringIO(raw_bytes.decode("utf-8"), newline=""))
+            self.assertTrue(raw_bytes.startswith(b"\xef\xbb\xbf"))
+            self.assertFalse(raw_bytes[3:].startswith(b"\xef\xbb\xbf"))
+            decoded = raw_bytes.decode("utf-8-sig")
+            self.assertFalse(decoded.startswith("\ufeff"))
+            reader = csv.DictReader(io.StringIO(decoded, newline=""))
             self.assertEqual(tuple(reader.fieldnames), (*CSV_FIELDS, "source"))
             return checked_by_course(reader, labels_expected)
 
@@ -330,6 +339,12 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
             ok = cauth.get("/api/export.csv")
             self.assertEqual(ok.status_code, 200)
             self.assertEqual(ok.headers["content-type"], "text/csv; charset=utf-8")
+            self.assertEqual(ok.headers.get("content-disposition"), 'attachment; filename="daymark.csv"')
+            self.assertEqual(ok.headers.get("cache-control"), "no-store")
+            self.assertEqual(ok.headers.get("x-content-type-options"), "nosniff")
+            self.assertTrue(ok.content.startswith(b"\xef\xbb\xbf"))
+            self.assertFalse(ok.content[3:].startswith(b"\xef\xbb\xbf"))
+            self.assertEqual(int(ok.headers["content-length"]), len(ok.content))
 
     def test_identity_provenance_changes_and_collision_limitation_on_csv_round_trip(self):
         # Non-manual row with external_id/modified loses provenance on export and takes target import source
@@ -398,6 +413,94 @@ class CsvRoundTripExportSafetyTests(unittest.TestCase):
             self.assertEqual(res.status_code, 422)
             self.assertIn("Conflicting rows share the same identity", res.json()["detail"])
             self.assertEqual(stable_workspace(cdst), before)
+
+    def test_http_export_emits_single_utf8_bom_for_populated_and_empty_workspaces(self):
+        from backend.transfer import write_csv
+
+        # write_csv() itself stays plain str (BOM is added only at the HTTP response boundary).
+        plain = write_csv([])
+        self.assertFalse(plain.startswith("\ufeff"))
+
+        # Empty workspace still emits exactly one UTF-8 BOM + valid header + 0 data rows.
+        empty_cfg = self.make_config("bom-empty.sqlite3")
+        with self.client(empty_cfg) as empty_client:
+            resp = empty_client.get("/api/export.csv")
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.headers["content-type"], "text/csv; charset=utf-8")
+            self.assertEqual(resp.headers.get("content-disposition"), 'attachment; filename="daymark.csv"')
+            self.assertEqual(resp.headers.get("cache-control"), "no-store")
+            self.assertEqual(resp.headers.get("x-content-type-options"), "nosniff")
+            raw = resp.content
+            self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
+            self.assertFalse(raw[3:].startswith(b"\xef\xbb\xbf"))
+            self.assertEqual(int(resp.headers["content-length"]), len(raw))
+            self.assertEqual(len(raw), len(plain.encode("utf-8")) + 3)
+            decoded = raw.decode("utf-8-sig")
+            self.assertFalse(decoded.startswith("\ufeff"))
+            reader = csv.DictReader(io.StringIO(decoded, newline=""))
+            self.assertEqual(tuple(reader.fieldnames), (*CSV_FIELDS, "source"))
+            self.assertEqual(list(reader), [])
+
+        # Populated workspace: Unicode, multiline notes, formula-like text -> export -> preview -> confirm.
+        records = [
+            {
+                "kind": "task",
+                "title": "Café résumé — कक्षा — 予定 — 📚",
+                "notes": "Line 1, with comma\nLine 2 \"quoted\"\r\nLine 3: नमस्ते 世界",
+                "course": "BOM_UNI",
+            },
+            {
+                "kind": "event",
+                "title": "=1+1",
+                "notes": "=SUM(1,2)",
+                "course": "BOM_EQ",
+                "start": "2027-01-18T11:00:00+05:30",
+                "end": "2027-01-18T12:00:00+05:30",
+            },
+        ]
+        src_cfg = self.make_config("bom-src.sqlite3")
+        with self.client(src_cfg) as src:
+            created = {}
+            for payload in records:
+                res = src.post("/api/records", json=payload)
+                self.assertEqual(res.status_code, 201, res.text)
+                created[payload["course"]] = res.json()
+            exp = src.get("/api/export.csv")
+            self.assertEqual(exp.status_code, 200)
+            raw = exp.content
+            self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
+            self.assertFalse(raw[3:].startswith(b"\xef\xbb\xbf"))
+            self.assertEqual(int(exp.headers["content-length"]), len(raw))
+            decoded = raw.decode("utf-8-sig")
+            self.assertFalse(decoded.startswith("\ufeff"))
+            reader = csv.DictReader(io.StringIO(decoded, newline=""))
+            self.assertEqual(tuple(reader.fieldnames), (*CSV_FIELDS, "source"))
+            rows = list(reader)
+            self.assertEqual(len(rows), 2)
+            by_course = {row["course"]: row for row in rows}
+            self.assertEqual(set(by_course), {"BOM_UNI", "BOM_EQ"})
+            self.assertEqual(by_course["BOM_UNI"]["title"], records[0]["title"])
+            self.assertEqual(by_course["BOM_UNI"]["notes"], records[0]["notes"])
+            self.assertEqual(by_course["BOM_EQ"]["title"], "'=1+1")
+            self.assertEqual(by_course["BOM_EQ"]["notes"], "'=SUM(1,2)")
+
+        dst_cfg = self.make_config("bom-dst.sqlite3")
+        with self.client(dst_cfg) as dst:
+            prev = dst.post("/api/import/csv?format=csv&preview=true", content=raw)
+            self.assertEqual(prev.status_code, 200)
+            self.assertEqual((prev.json()["count"], prev.json()["imported"]), (2, 2))
+            rev = prev.json()["revision"]
+            conf = dst.post(f"/api/import/csv?format=csv&preview=false&mode=merge&revision={rev}", content=raw)
+            self.assertEqual(conf.status_code, 200)
+            persisted = dst.get("/api/workspace").json()["records"]
+            self.assertEqual(len(persisted), 2)
+            got = {r["course"]: r for r in persisted}
+            self.assertEqual(set(got), {"BOM_UNI", "BOM_EQ"})
+            self.assertEqual(_normalized(got["BOM_UNI"]), _normalized(created["BOM_UNI"]))
+            self.assertEqual(got["BOM_EQ"]["title"], "=1+1")
+            self.assertEqual(got["BOM_EQ"]["notes"], "=SUM(1,2)")
+            self.assertEqual(got["BOM_EQ"]["start"], "2027-01-18T05:30:00.000+00:00")
+            self.assertEqual(got["BOM_EQ"]["end"], "2027-01-18T06:30:00.000+00:00")
 
 
 if __name__ == "__main__":

@@ -367,7 +367,8 @@ def create_app(config=None, transport=None):
 
     @app.get("/api/export.csv", dependencies=secure)
     def export():
-        return Response(write_csv(store.snapshot()["records"]), media_type="text/csv",
+        body = write_csv(store.snapshot()["records"]).encode("utf-8-sig")
+        return Response(body, media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="daymark.csv"'})
 
     @app.get("/api/backup.json", dependencies=secure)
