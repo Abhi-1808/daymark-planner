@@ -581,6 +581,71 @@ def classic_outlook(browser, url):
 
 
 @contextmanager
+def serve_restartable(password=""):
+    """Start Daymark on a disposable DB that persists across explicit stop/restart cycles."""
+    temp = tempfile.mkdtemp(prefix="daymark-restart-")
+    db_path = Path(temp) / "smoke.sqlite3"
+    state = {"server": None, "url": None, "port": None}
+
+    def stop():
+        server = state["server"]
+        if server is None:
+            return
+        state["server"] = None
+        if server.poll() is None:
+            server.terminate()
+            try:
+                server.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+
+    def start():
+        prev_port = state["port"]
+        stop()
+        port = free_port()
+        while port == prev_port:
+            port = free_port()
+        url = f"http://localhost:{port}"
+        env = {**os.environ, "DAYMARK_ORIGIN": url, "DAYMARK_DB": str(db_path),
+               "DISPLAY": os.getenv("DISPLAY") or ":99",
+               "DAYMARK_PASSWORD": password, "DAYMARK_SYNC_SECONDS": "0", "DAYMARK_CAMU_FILE": "",
+               "DAYMARK_BENNETT_ICS": "", "DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE": "",
+               "DAYMARK_GOOGLE_CLIENT_ID": "", "DAYMARK_GOOGLE_CLIENT_SECRET": "",
+               "DAYMARK_MICROSOFT_CLIENT_ID": "", "DAYMARK_MICROSOFT_CLIENT_SECRET": "",
+               "DAYMARK_MICROSOFT_DESKTOP_CLIENT_FILE": ""}
+        server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
+                                   "--port", str(port), "--no-access-log"], cwd=ROOT, env=env)
+        state["server"] = server
+        state["url"] = url
+        state["port"] = port
+        wait_for_server(url, server)
+        return url
+
+    class _Handle:
+        @property
+        def url(self):
+            return state["url"]
+
+        def restart(self):
+            return start()
+
+    try:
+        start()
+        yield _Handle()
+    finally:
+        stop()
+        for _ in range(15):
+            try:
+                shutil.rmtree(temp, ignore_errors=False)
+                break
+            except PermissionError:
+                time.sleep(0.2)
+        else:
+            shutil.rmtree(temp, ignore_errors=True)
+
+
+@contextmanager
 def serve(password=""):
     port = free_port()
     url = f"http://localhost:{port}"
@@ -928,6 +993,338 @@ def restore_contract(browser, url):
     check_case(True, True)
 
 
+def multi_week_import_lifecycle(browser, fmt):
+    """Phase 2 (#23): real UI multi-week import lifecycle (CSV or ICS) with restart persistence."""
+    assert fmt in ("csv", "ics")
+    target_source = "camu" if fmt == "csv" else "bennett-lms"
+    other_source = "ics" if fmt == "csv" else "csv"
+    zone = ZoneInfo("Asia/Kolkata")
+    base_day = datetime.now(zone).date() + timedelta(days=7)
+    d0 = base_day
+    d7 = base_day + timedelta(days=7)
+    d14 = base_day + timedelta(days=14)
+    d21 = base_day + timedelta(days=21)
+
+    def utc_iso(day, hour, minute):
+        return datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone).astimezone(
+            ZoneInfo("UTC")).isoformat(timespec="milliseconds")
+
+    def ics_bytes(*events):
+        lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Daymark//Phase2 UI QA//EN"]
+        for ev in events:
+            lines.extend(ev)
+        lines.append("END:VCALENDAR")
+        return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+    def ics_event(uid, title, start_prop, end_prop, notes, course=""):
+        return [
+            "BEGIN:VEVENT",
+            f"UID:{uid}",
+            f"SUMMARY:{title}",
+            f"DTSTART{start_prop}",
+            f"DTEND{end_prop}",
+            f"DESCRIPTION:{notes}",
+            *(["CATEGORIES:" + course] if course else []),
+            "END:VEVENT",
+        ]
+
+    # Fixture records spanning 3 full weeks (d0 -> d21), with overlapping timed events (a & b) and date-only event (c).
+    def make_fixture(which):
+        notes_b = "Original B notes" if which == "A" else "Updated B notes"
+        if fmt == "csv":
+            header = "kind,title,course,start,end,notes\n"
+            rows = {
+                "a": f"event,Week 1 Architecture Lecture,CSE301,{d0.isoformat()}T09:00,{d0.isoformat()}T10:30,Initial A\n",
+                "b": f"event,Week 1 Overlap Lab,CSE301,{d0.isoformat()}T10:00,{d0.isoformat()}T11:30,{notes_b}\n",
+                "c": f"event,Week 2 Study Holiday,GEN101,{d7.isoformat()},{(d7 + timedelta(days=1)).isoformat()},Unchanged C\n",
+                "d": f"event,Week 3 Review Session,CSE301,{d14.isoformat()}T14:00,{d14.isoformat()}T15:00,Only in A\n",
+                "e": f"event,Week 4 Capstone Demo,CSE301,{d21.isoformat()}T15:00,{d21.isoformat()}T16:30,Added in B\n",
+            }
+            keys = ("a", "b", "c", "d") if which == "A" else ("b", "c", "e")
+            return (header + "".join(rows[k] for k in keys)).encode("utf-8")
+        events = {
+            "a": ics_event("uid-mw-a", "Week 1 Architecture Lecture",
+                           f";TZID=Asia/Kolkata:{d0.strftime('%Y%m%d')}T090000",
+                           f";TZID=Asia/Kolkata:{d0.strftime('%Y%m%d')}T103000", "Initial A", "CSE301"),
+            "b": ics_event("uid-mw-b", "Week 1 Overlap Lab",
+                           f";TZID=Asia/Kolkata:{d0.strftime('%Y%m%d')}T100000",
+                           f";TZID=Asia/Kolkata:{d0.strftime('%Y%m%d')}T113000", notes_b, "CSE301"),
+            "c": ics_event("uid-mw-c", "Week 2 Study Holiday",
+                           f";VALUE=DATE:{d7.strftime('%Y%m%d')}",
+                           f";VALUE=DATE:{(d7 + timedelta(days=1)).strftime('%Y%m%d')}", "Unchanged C", "GEN101"),
+            "d": ics_event("uid-mw-d", "Week 3 Review Session",
+                           f";TZID=Asia/Kolkata:{d14.strftime('%Y%m%d')}T140000",
+                           f";TZID=Asia/Kolkata:{d14.strftime('%Y%m%d')}T150000", "Only in A", "CSE301"),
+            "e": ics_event("uid-mw-e", "Week 4 Capstone Demo",
+                           f";TZID=Asia/Kolkata:{d21.strftime('%Y%m%d')}T150000",
+                           f";TZID=Asia/Kolkata:{d21.strftime('%Y%m%d')}T163000", "Added in B", "CSE301"),
+        }
+        keys = ("a", "b", "c", "d") if which == "A" else ("b", "c", "e")
+        return ics_bytes(*(events[k] for k in keys))
+
+    expected_meta = {
+        "Week 1 Architecture Lecture": (utc_iso(d0, 9, 0), utc_iso(d0, 10, 30), "Initial A"),
+        "Week 1 Overlap Lab": (utc_iso(d0, 10, 0), utc_iso(d0, 11, 30), None),
+        "Week 2 Study Holiday": (d7.isoformat(), (d7 + timedelta(days=1)).isoformat(), "Unchanged C"),
+        "Week 3 Review Session": (utc_iso(d14, 14, 0), utc_iso(d14, 15, 0), "Only in A"),
+        "Week 4 Capstone Demo": (utc_iso(d21, 15, 0), utc_iso(d21, 16, 30), "Added in B"),
+    }
+    titles_a = {"Week 1 Architecture Lecture", "Week 1 Overlap Lab", "Week 2 Study Holiday", "Week 3 Review Session"}
+    titles_merge = titles_a | {"Week 4 Capstone Demo"}
+    titles_b = {"Week 1 Overlap Lab", "Week 2 Study Holiday", "Week 4 Capstone Demo"}
+
+    def checked_by_title(rows, expected_titles):
+        rows = list(rows)
+        titles = [row["title"] for row in rows]
+        assert len(rows) == len(expected_titles), f"{fmt}: count {len(rows)} != {len(expected_titles)}: {titles}"
+        assert len(set(titles)) == len(titles), f"{fmt}: duplicate titles: {titles}"
+        assert set(titles) == expected_titles, f"{fmt}: titles {set(titles)} != {expected_titles}"
+        return {row["title"]: row for row in rows}
+
+    def stable_state(url):
+        ws = httpx.get(f"{url}/api/workspace", timeout=5, trust_env=False).json()
+        return {key: ws[key] for key in ("records", "preferences", "dismissed", "revision", "connections", "can_restore")}
+
+    def open_settings(page, url):
+        page.goto(f"{url}/#settings")
+        open_btn = page.get_by_role("button", name="Open calendar", exact=True)
+        skip = page.get_by_role("button", name="Skip for now")
+        nav_link = page.get_by_role("link", name="Settings", exact=True)
+        expect(open_btn.or_(skip).or_(nav_link).first).to_be_visible()
+        if open_btn.is_visible():
+            open_btn.click()
+            expect(skip.or_(nav_link).first).to_be_visible()
+        if skip.is_visible():
+            skip.click()
+        nav_link.click()
+        expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+
+    def assert_preview_counts(page, count, new, updated, unchanged, removed):
+        card = page.locator(".import-preview")
+        expect(card).to_be_visible()
+        expect(card.get_by_text(f"{count} records in the file.", exact=True)).to_be_visible()
+        for dt, val in (("New", new), ("Updated", updated), ("Unchanged", unchanged), ("Removed", removed)):
+            expect(card.locator(f"xpath=.//dt[text()='{dt}']/following-sibling::dd")).to_have_text(str(val))
+
+    def upload_payload(name, data):
+        mime = "text/csv" if fmt == "csv" else "text/calendar"
+        return {"name": name, "mimeType": mime, "buffer": data}
+
+    def verify_sentinels(state, manual_sentinel, other_sentinel, prefs, expected_target_count):
+        assert state["preferences"] == prefs, f"{fmt}: preferences drifted"
+        assert len(state["records"]) == expected_target_count + 2, f"{fmt}: unexpected stray records"
+        manuals = [r for r in state["records"] if r["source"] == "manual"]
+        others = [r for r in state["records"] if r["source"] == other_source]
+        assert manuals == [manual_sentinel], f"{fmt}: manual sentinel mutated"
+        assert others == [other_sentinel], f"{fmt}: second-source sentinel mutated"
+
+    def verify_imported(state, expected_titles, b_notes):
+        subset = [r for r in state["records"] if r["source"] == target_source]
+        by_title = checked_by_title(subset, expected_titles)
+        for title, rec in by_title.items():
+            exp_start, exp_end, exp_notes = expected_meta[title]
+            assert rec["start"] == exp_start, f"{fmt} {title}: start {rec['start']} != {exp_start}"
+            assert rec["end"] == exp_end, f"{fmt} {title}: end {rec['end']} != {exp_end}"
+            assert rec["notes"] == (b_notes if title == "Week 1 Overlap Lab" else exp_notes), f"{fmt} {title}: notes mismatch"
+        return by_title
+
+    fixture_a = make_fixture("A")
+    fixture_b = make_fixture("B")
+    malformed = (
+        f"kind,title,start,end\nevent,Should Not Persist,{d0.isoformat()},{ (d0 + timedelta(days=1)).isoformat() }\n"
+        f"event,Bad Row,2027-02-30,2027-02-31\n"
+    ).encode("utf-8") if fmt == "csv" else ics_bytes(
+        ics_event("uid-bad-ok", "Should Not Persist", f";VALUE=DATE:{d0.strftime('%Y%m%d')}",
+                  f";VALUE=DATE:{(d0 + timedelta(days=1)).strftime('%Y%m%d')}", "valid first"),
+        ["BEGIN:VEVENT", "UID:uid-bad-2", "SUMMARY:Bad Second", "DTSTART:notadate", "END:VEVENT"],
+    )
+    concurrent = (
+        f"kind,title,course,start,end,notes,external_id\n"
+        f"event,Concurrent Item,CSE301,{d7.isoformat()}T18:00,{d7.isoformat()}T19:00,Other tab,conc-1\n"
+    ).encode("utf-8") if fmt == "csv" else ics_bytes(
+        ics_event("uid-mw-concurrent", "Concurrent Item",
+                  f";TZID=Asia/Kolkata:{d7.strftime('%Y%m%d')}T180000",
+                  f";TZID=Asia/Kolkata:{d7.strftime('%Y%m%d')}T190000", "Other tab", "CSE301"),
+    )
+
+    with serve_restartable() as handle:
+        url = handle.url
+        headers = {"Origin": url}
+        prefs = {"name": "UI Lifecycle QA", "timezone": "Asia/Kolkata", "buffer": 15, "day_start": 7, "day_end": 22}
+        assert httpx.put(f"{url}/api/preferences", json=prefs, headers=headers, trust_env=False).status_code == 200
+        manual_res = httpx.post(f"{url}/api/records", json={
+            "kind": "task", "title": "Manual Sentinel Keep", "due": d0.isoformat(), "notes": "manual untouched",
+        }, headers=headers, trust_env=False)
+        assert manual_res.status_code == 201
+        manual_sentinel = manual_res.json()
+
+        other_body = (
+            f"kind,title,due,external_id\ntask,Second Source Sentinel,{d0.isoformat()},sec-1\n".encode("utf-8")
+            if other_source == "csv"
+            else ics_bytes(ics_event("uid-sec-1", "Second Source Sentinel",
+                                     f";VALUE=DATE:{d0.strftime('%Y%m%d')}",
+                                     f";VALUE=DATE:{(d0 + timedelta(days=1)).strftime('%Y%m%d')}", "second source"))
+        )
+        other_fmt = "csv" if other_source == "csv" else "ics"
+        assert httpx.post(f"{url}/api/import/{other_source}?format={other_fmt}&mode=merge",
+                          content=other_body, headers=headers, trust_env=False).status_code == 200
+        other_sentinel = next(r for r in stable_state(url)["records"] if r["source"] == other_source)
+
+        context = browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="dark")
+        page = context.new_page()
+        page.set_default_timeout(9000)
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        try:
+            open_settings(page, url)
+            page.get_by_label("Import as").select_option(target_source)
+            page.get_by_label("Import mode").select_option("merge")
+            file_input = page.get_by_label("CSV or ICS file")
+            review = page.get_by_role("button", name="Review import")
+            confirm = page.get_by_role("button", name="Confirm import")
+
+            # Step 1: Import A (preview leaves state unchanged, then confirm)
+            before_a = stable_state(url)
+            file_input.set_input_files(upload_payload(f"week-a.{fmt}", fixture_a))
+            with page.expect_response(lambda r: f"/api/import/{target_source}" in r.url and "preview=true" in r.url) as ra:
+                review.click()
+            assert ra.value.status == 200
+            assert_preview_counts(page, 4, 4, 0, 0, 0)
+            assert stable_state(url) == before_a
+            confirm.click()
+            expect(page.get_by_text(f"Processed 4 records from week-a.{fmt}.")).to_be_visible()
+            state_a = stable_state(url)
+            verify_sentinels(state_a, manual_sentinel, other_sentinel, prefs, len(titles_a))
+            recs_a = verify_imported(state_a, titles_a, "Original B notes")
+
+            # Step 2: Merge B {b(updated), c(unchanged), e(new)} -> {a, b, c, d, e}
+            file_input.set_input_files(upload_payload(f"week-b.{fmt}", fixture_b))
+            review.click()
+            assert_preview_counts(page, 3, 1, 1, 1, 0)
+            assert stable_state(url) == state_a
+            confirm.click()
+            expect(page.get_by_text(f"Processed 3 records from week-b.{fmt}.")).to_be_visible()
+            state_m = stable_state(url)
+            verify_sentinels(state_m, manual_sentinel, other_sentinel, prefs, len(titles_merge))
+            recs_m = verify_imported(state_m, titles_merge, "Updated B notes")
+            for retained in ("Week 1 Architecture Lecture", "Week 1 Overlap Lab", "Week 2 Study Holiday", "Week 3 Review Session"):
+                assert recs_m[retained]["id"] == recs_a[retained]["id"], f"{fmt}: ID changed for {retained}"
+
+            # Step 3: Repeat B -> identical records, IDs, revision, and content
+            file_input.set_input_files(upload_payload(f"week-b.{fmt}", fixture_b))
+            review.click()
+            assert_preview_counts(page, 3, 0, 0, 3, 0)
+            confirm.click()
+            expect(page.get_by_text(f"Processed 3 records from week-b.{fmt}.")).to_be_visible()
+            state_r = stable_state(url)
+            assert state_r == state_m, f"{fmt}: repeat import changed records, IDs, or revision"
+            verify_sentinels(state_r, manual_sentinel, other_sentinel, prefs, len(titles_merge))
+
+            # Step 4: Failure retention (valid first item + invalid later item -> HTTP 422, zero partial import)
+            file_input.set_input_files(upload_payload(f"malformed.{fmt}", malformed))
+            with page.expect_response(lambda r: f"/api/import/{target_source}" in r.url and "preview=true" in r.url) as rf:
+                review.click()
+            assert rf.value.status == 422
+            expect(confirm).to_have_count(0)
+            expected_err = "CSV row 3" if fmt == "csv" else "Check the file format and required fields."
+            expect(page.get_by_role("status").filter(has_text=expected_err)).to_be_visible()
+            assert stable_state(url) == state_r
+            verify_sentinels(stable_state(url), manual_sentinel, other_sentinel, prefs, len(titles_merge))
+
+            # Step 5: Stale-revision rejection during reviewed replace -> HTTP 409, re-review -> exact {b, c, e}
+            page.get_by_label("Import mode").select_option("replace")
+            file_input.set_input_files(upload_payload(f"week-b.{fmt}", fixture_b))
+            review.click()
+            assert_preview_counts(page, 3, 0, 0, 3, 2)
+            expect(page.get_by_text("Confirming will remove 2 existing records from this source.")).to_be_visible()
+            assert httpx.post(f"{url}/api/import/{target_source}?format={fmt}&mode=merge",
+                              content=concurrent, headers=headers, trust_env=False).status_code == 200
+            state_conc = stable_state(url)
+            with page.expect_response(lambda r: f"/api/import/{target_source}" in r.url and "revision=" in r.url) as rc:
+                confirm.click()
+            assert rc.value.status == 409
+            expect(page.get_by_text("The workspace changed. Review the file again before importing.")).to_be_visible()
+            expect(confirm).to_have_count(0)
+            assert stable_state(url) == state_conc
+
+            # Re-review and confirm replacement removes a, d, and concurrent item, keeping b, c, e + sentinels
+            review.click()
+            assert_preview_counts(page, 3, 0, 0, 3, 3)
+            expect(page.get_by_text("Confirming will remove 3 existing records from this source.")).to_be_visible()
+            confirm.click()
+            expect(page.get_by_text(f"Processed 3 records from week-b.{fmt}.")).to_be_visible()
+            state_final = stable_state(url)
+            verify_sentinels(state_final, manual_sentinel, other_sentinel, prefs, len(titles_b))
+            recs_final = verify_imported(state_final, titles_b, "Updated B notes")
+            for kept in titles_b:
+                assert recs_final[kept]["id"] == recs_m[kept]["id"], f"{fmt}: replace changed ID for {kept}"
+            assert not errors, errors
+        finally:
+            context.close()
+
+        # Step 6: True server-restart persistence verified via fresh browser context against restarted backend
+        url2 = handle.restart()
+        assert url2 != url
+        after_restart = stable_state(url2)
+        assert after_restart == state_final, f"{fmt}: workspace changed across backend restart"
+        verify_sentinels(after_restart, manual_sentinel, other_sentinel, prefs, len(titles_b))
+        verify_imported(after_restart, titles_b, "Updated B notes")
+
+        fresh = browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="dark")
+        page2 = fresh.new_page()
+        page2.set_default_timeout(9000)
+        errors2 = []
+        page2.on("pageerror", lambda err: errors2.append(str(err)))
+        try:
+            open_settings(page2, url2)
+            expect(page2.get_by_label("Display name")).to_have_value("UI Lifecycle QA")
+            page2.get_by_role("link", name="Calendar", exact=True).click()
+            page2.get_by_role("button", name="day", exact=True).click()
+            # Step to exact d7 heading (no overshoot) and verify all-day date-only event c in .timeline-all-day
+            expected_heading = page2.evaluate(
+                """day => new Intl.DateTimeFormat('en-GB', {
+                    timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+                }).format(new Date(day + 'T12:00:00Z'))""",
+                d7.isoformat(),
+            )
+            heading = page2.locator(".calendar-navigation h2")
+            for _ in range(40):
+                if heading.inner_text().strip() == expected_heading:
+                    break
+                page2.get_by_role("button", name="Next period").click()
+            expect(heading).to_have_text(expected_heading)
+            expect(page2.locator(".timeline-all-day").get_by_role(
+                "button", name="Week 2 Study Holiday", exact=True)).to_be_visible()
+
+            # Verify updated timed event b (with updated notes), new event e, and removed items a, d, concurrent in Search
+            search_dialog = page2.locator("dialog")
+            page2.get_by_role("button", name="Search anything").click()
+            page2.get_by_placeholder("Search events, tasks, and subjects").fill("Week 1 Overlap Lab")
+            expect(search_dialog.get_by_role("button", name="Week 1 Overlap Lab")).to_be_visible()
+            search_dialog.get_by_role("button", name="Week 1 Overlap Lab").click()
+            details_dialog = page2.get_by_role("dialog", name="Event details")
+            expect(details_dialog.get_by_text("Updated B notes", exact=True)).to_be_visible()
+            page2.keyboard.press("Escape")
+            expect(details_dialog).to_have_count(0)
+
+            page2.get_by_role("button", name="Search anything").click()
+            page2.get_by_placeholder("Search events, tasks, and subjects").fill("Week 4 Capstone Demo")
+            expect(search_dialog.get_by_role("button", name="Week 4 Capstone Demo")).to_be_visible()
+            search_dialog.get_by_role("button", name="Close dialog").click()
+            expect(search_dialog).to_have_count(0)
+
+            for removed_title in ("Week 1 Architecture Lecture", "Week 3 Review Session", "Concurrent Item"):
+                page2.get_by_role("button", name="Search anything").click()
+                page2.get_by_placeholder("Search events, tasks, and subjects").fill(removed_title)
+                expect(search_dialog.get_by_text("No results", exact=True)).to_be_visible()
+                expect(search_dialog.get_by_role("button", name=removed_title)).to_have_count(0)
+                search_dialog.get_by_role("button", name="Close dialog").click()
+                expect(search_dialog).to_have_count(0)
+            assert not errors2, errors2
+        finally:
+            fresh.close()
+
+
 def main():
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         raise SystemExit("Build the frontend before running the browser smoke test.")
@@ -943,6 +1340,8 @@ def main():
                 a11y_responsive_settings(browser, url)
                 exercise(browser, url)
                 mobile(browser, url)
+            multi_week_import_lifecycle(browser, "csv")
+            multi_week_import_lifecycle(browser, "ics")
             with serve() as url:
                 onboarding(browser, url)
             with serve() as url:
