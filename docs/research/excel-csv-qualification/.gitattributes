@@ -1,0 +1,2 @@
+fixtures/*.csv -text
+results/*.json -text
