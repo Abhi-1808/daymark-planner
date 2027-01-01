@@ -40,6 +40,7 @@ flutter build apk --debug
 
 ## Qualification & release status
 
-- **Debug builds (`android-arm64`, `android-x64`):** built in CI and locally with NDK `28.2.13676358`.
-- **Emulator vs physical device:** application shell verified on `Medium_Phone_API_37.0` (`x86_64`, API 37); physical-device verification and live TalkBack speech remain **untested** ([#2](https://github.com/Abhi-1808/daymark-planner/issues/2)).
+- **CI debug build:** `android-arm64`, using the CI-pinned Flutter toolchain and NDK `28.2.13676358`.
+- **Local debug builds:** `android-arm64` and `android-x64` have been built locally; `android-x64` was used for API 37 emulator verification.
+- **Emulator vs physical device:** application shell verified on `Medium_Phone_API_37.0` (`x86_64`, API 37) using the locally built `android-x64` debug APK; physical-device verification and live TalkBack speech remain **untested** ([#2](https://github.com/Abhi-1808/daymark-planner/issues/2)).
 - **Release builds / signing:** no release signing config, R8/ProGuard shrinking, or ABI splits are configured in `mobile/android/app/build.gradle.kts`. Store/release distribution is tracked separately in [#39](https://github.com/Abhi-1808/daymark-planner/issues/39) and requires an agreed signing/key-management strategy, target ABIs, and physical-device release verification.
