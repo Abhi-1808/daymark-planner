@@ -33,7 +33,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
   const [backupKey, setBackupKey] = useState(0)
   const [busy, setBusy] = useState('')
   const importSources = [...new Set(workspace.records.map(record => record.source))].filter(value => ['bennett-lms', 'camu', 'camu-week', 'csv', 'ics', 'demo'].includes(value))
-  const canRestore = !workspace.records.length && !Object.values(workspace.connections || {}).some(connection => connection.connected)
+  const canRestore = Boolean(workspace.can_restore)
   const zone = workspace.preferences.timezone
 
   async function run(label, action) {
@@ -185,7 +185,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
         <p className="small muted">Backups include local planning data and preferences. They exclude account credentials and connections. Keep backup files private.</p>
         <Field label="Daymark backup file"><input key={backupKey} type="file" accept=".json,application/json" disabled={!canEdit || !!busy || !canRestore}
           onChange={event => setBackup(event.target.files[0] || null)} /></Field>
-        <p className="small muted">{canRestore ? 'Restore a backup into this empty workspace.' : 'Restore requires an empty workspace with all account sources disconnected.'}</p>
+        <p className="small muted">{canRestore ? 'Restore a backup into this empty workspace.' : 'Restore requires an empty workspace with no connected accounts or running imports.'}</p>
         <button className="button secondary fit" disabled={!canEdit || !!busy || !canRestore || !backup}>{busy === 'restore' ? 'Restoring…' : 'Restore workspace'}</button>
       </form>
       <button type="button" className="text-button danger-text space-top" disabled={!canEdit || !!busy} onClick={() => {

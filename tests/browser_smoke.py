@@ -882,6 +882,52 @@ def midnight_rollover_smoke(browser):
                 context.close()
 
 
+def restore_contract(browser, url):
+    def check_case(can_restore_mode, expect_enabled):
+        context = browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="dark")
+        page = context.new_page()
+
+        def intercept(route):
+            response = route.fetch()
+            payload = response.json()
+            payload["records"] = []
+            if can_restore_mode == "omit":
+                payload.pop("can_restore", None)
+            else:
+                payload["can_restore"] = can_restore_mode
+            for conn in payload.get("connections", {}).values():
+                conn["connected"] = False
+            route.fulfill(response=response, json=payload)
+
+        try:
+            page.route("**/api/workspace", intercept)
+            page.goto(url + "/#settings")
+            open_btn = page.get_by_role("button", name="Open calendar", exact=True)
+            skip = page.get_by_role("button", name="Skip for now")
+            nav_link = page.get_by_role("link", name="Settings", exact=True)
+            expect(open_btn.or_(skip).or_(nav_link).first).to_be_visible()
+            if open_btn.is_visible():
+                open_btn.click()
+                expect(skip.or_(nav_link).first).to_be_visible()
+            if skip.is_visible():
+                skip.click()
+            nav_link.click()
+            file_input = page.get_by_label("Daymark backup file")
+            if expect_enabled:
+                expect(file_input).to_be_enabled()
+                expect(page.get_by_text("Restore a backup into this empty workspace.")).to_be_visible()
+            else:
+                expect(file_input).to_be_disabled()
+                expect(page.get_by_role("button", name="Restore workspace")).to_be_disabled()
+                expect(page.get_by_text("Restore requires an empty workspace with no connected accounts or running imports.")).to_be_visible()
+        finally:
+            context.close()
+
+    check_case(False, False)
+    check_case("omit", False)
+    check_case(True, True)
+
+
 def main():
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         raise SystemExit("Build the frontend before running the browser smoke test.")
@@ -892,6 +938,7 @@ def main():
             school_windows(browser)
             midnight_rollover_smoke(browser)
             with serve() as url:
+                restore_contract(browser, url)
                 a11y_dialogs(browser, url)
                 a11y_responsive_settings(browser, url)
                 exercise(browser, url)

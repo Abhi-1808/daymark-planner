@@ -172,7 +172,8 @@ export function App() {
       const data = await api('/api/workspace')
       if (id !== reqId.current) return
       lastRevision.current = data.revision_token || ''
-      const changed = visible.current?.revision !== data.revision || visible.current?.protected !== data.protected || visible.current?.outlook_mail !== data.outlook_mail ||
+      const changed = visible.current?.revision !== data.revision || visible.current?.protected !== data.protected ||
+        visible.current?.outlook_mail !== data.outlook_mail || visible.current?.can_restore !== data.can_restore ||
         JSON.stringify(visible.current?.connections) !== JSON.stringify(data.connections)
       if (data.protected) {
         cacheDate.current = 0
