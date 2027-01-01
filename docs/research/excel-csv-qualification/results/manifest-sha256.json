@@ -1,5 +1,6 @@
 {
-  "tested_daymark_sha": "2eec9f58ba03c78167e18fbd9fe8bab8a1d02e6b",
+  "excel_observation_daymark_sha": "2eec9f58ba03c78167e18fbd9fe8bab8a1d02e6b",
+  "replay_daymark_sha": "407f0a824e50fa4615f55f9c74f6ddc2214c25fa",
   "files": {
     "fixtures/daymark-full-export-bom.csv": {
       "bytes": 2242,
@@ -25,6 +26,34 @@
       "bytes": 367,
       "sha256": "b3e0ae08697fe03eff192da00b8e68b2214e502ff2bfeac0efdd8e898515a51d"
     },
+    "outputs/resaved_full_direct_ansi.csv": {
+      "bytes": 2239,
+      "sha256": "5948f9528d8afe8177cd7160eab8e699ddc7d5efdaa643daf075e39772747d84"
+    },
+    "outputs/resaved_full_direct_utf8.csv": {
+      "bytes": 2329,
+      "sha256": "ae1493796d1e50cc884b7ec01ef03addfea37170797e8ecfd77d1a6c35b1e952"
+    },
+    "outputs/resaved_full_qt_all_text.csv": {
+      "bytes": 2301,
+      "sha256": "d7f43e9fde702e168e06ba776153a864561de6f551f75736ef9aa067685f19f4"
+    },
+    "outputs/resaved_full_qt_general.csv": {
+      "bytes": 2297,
+      "sha256": "c15213d08bc2c1a6e6296b4dd94767467f42286d17deed155b1ad3dc066de6ae"
+    },
+    "outputs/resaved_uni_only_bom_utf8.csv": {
+      "bytes": 370,
+      "sha256": "42e6f5330757af5021acc0441bdf8ee8ca09f55cd4d9169a518ba7fc097a709c"
+    },
+    "outputs/resaved_uni_only_direct_ansi.csv": {
+      "bytes": 367,
+      "sha256": "f336a7c8e51e6fd0051fbb55dc8d7676b41ac1b7f2e47d1d3c181f77fed7b181"
+    },
+    "outputs/resaved_uni_only_direct_utf8.csv": {
+      "bytes": 446,
+      "sha256": "1a6d239844eb74aaa1a7e063053abdc6f05d92769efbbe0d8431685ddd198644"
+    },
     "results/export-baseline.json": {
       "bytes": 10674,
       "sha256": "47df3a931e8ac3e53d7e7ee7fe8d099fab990628a9625e2399f9da135d1a9f4c"
@@ -34,36 +63,8 @@
       "sha256": "64ced9d80dbb5af4830030a073546e57dd535ff216345b666a840da0288fc4b7"
     },
     "results/reimport-results.json": {
-      "bytes": 17083,
-      "sha256": "bd99833b72eb737205518a13395cb46372da65e659777300234173feece76ad9"
-    },
-    "excel_temp_output/resaved_full_direct_ansi.csv": {
-      "bytes": 2239,
-      "sha256": "5948f9528d8afe8177cd7160eab8e699ddc7d5efdaa643daf075e39772747d84"
-    },
-    "excel_temp_output/resaved_full_direct_utf8.csv": {
-      "bytes": 2329,
-      "sha256": "ae1493796d1e50cc884b7ec01ef03addfea37170797e8ecfd77d1a6c35b1e952"
-    },
-    "excel_temp_output/resaved_full_qt_all_text.csv": {
-      "bytes": 2301,
-      "sha256": "d7f43e9fde702e168e06ba776153a864561de6f551f75736ef9aa067685f19f4"
-    },
-    "excel_temp_output/resaved_full_qt_general.csv": {
-      "bytes": 2297,
-      "sha256": "c15213d08bc2c1a6e6296b4dd94767467f42286d17deed155b1ad3dc066de6ae"
-    },
-    "excel_temp_output/resaved_uni_only_bom_utf8.csv": {
-      "bytes": 370,
-      "sha256": "42e6f5330757af5021acc0441bdf8ee8ca09f55cd4d9169a518ba7fc097a709c"
-    },
-    "excel_temp_output/resaved_uni_only_direct_ansi.csv": {
-      "bytes": 367,
-      "sha256": "f336a7c8e51e6fd0051fbb55dc8d7676b41ac1b7f2e47d1d3c181f77fed7b181"
-    },
-    "excel_temp_output/resaved_uni_only_direct_utf8.csv": {
-      "bytes": 446,
-      "sha256": "1a6d239844eb74aaa1a7e063053abdc6f05d92769efbbe0d8431685ddd198644"
+      "bytes": 19047,
+      "sha256": "a5097a3e79d7539cc0585e30d70e85839e6855c03ce6f2345a47620a6856fef7"
     }
   }
 }

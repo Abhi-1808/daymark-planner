@@ -1,17 +1,23 @@
 ﻿<#
 Isolated Microsoft Excel COM qualification script for Daymark CSV exports.
-Writes Excel re-saved outputs to a temporary working directory ($WorkDir) and
-writes sanitized JSON results (no user paths, no credentials) to results\.
+By default, writes all new Excel re-saved CSVs and JSON results into a NEW
+timestamped directory under %TEMP%\daymark-excel-qual-runs\<timestamp>\ so
+historical committed evidence under outputs\ and results\ is never overwritten.
 #>
 param(
     [string]$FixturesDir = (Join-Path $PSScriptRoot "fixtures"),
-    [string]$ResultsDir  = (Join-Path $PSScriptRoot "results"),
-    [string]$WorkDir     = (Join-Path ([System.IO.Path]::GetTempPath()) "daymark-excel-qual-work")
+    [string]$RunDir      = (Join-Path ([System.IO.Path]::GetTempPath()) ("daymark-excel-qual-runs\" + (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmssZ"))),
+    [string]$ResultsDir  = "",
+    [string]$WorkDir     = ""
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $ResultsDir) { $ResultsDir = Join-Path $RunDir "results" }
+if (-not $WorkDir)    { $WorkDir    = Join-Path $RunDir "outputs" }
 New-Item -ItemType Directory -Force -Path $ResultsDir | Out-Null
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+$gitSha = (& git -C (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")) rev-parse HEAD 2>$null)
+if (-not $gitSha) { $gitSha = "unknown" }
 
 function Get-SheetDump($ws, [string[]]$Columns) {
     $ur = $ws.UsedRange
@@ -118,8 +124,10 @@ $uniCols  = @("kind", "course", "title", "notes", "start", "end", "due", "done",
 $mlCols   = @("kind", "title", "notes")
 
 $results = [ordered]@{
-    excel_version   = $null
-    excel_build     = $null
+    probe_daymark_sha  = $gitSha.Trim()
+    run_timestamp_utc  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    excel_version      = $null
+    excel_build        = $null
     os              = (Get-CimInstance Win32_OperatingSystem).Caption + " " + (Get-CimInstance Win32_OperatingSystem).BuildNumber
     culture         = (Get-Culture).Name
     ui_culture      = (Get-UICulture).Name

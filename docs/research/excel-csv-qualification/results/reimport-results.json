@@ -1,5 +1,34 @@
 {
-  "tested_daymark_sha": "2eec9f58ba03c78167e18fbd9fe8bab8a1d02e6b",
+  "mode": "replay",
+  "excel_observation_daymark_sha": "2eec9f58ba03c78167e18fbd9fe8bab8a1d02e6b",
+  "replay_daymark_sha": "407f0a824e50fa4615f55f9c74f6ddc2214c25fa",
+  "compared_fields": [
+    "kind",
+    "title",
+    "notes",
+    "course",
+    "location",
+    "start",
+    "end",
+    "due",
+    "done",
+    "busy",
+    "repeat",
+    "repeat_until",
+    "skip_days",
+    "completed_days",
+    "reminder"
+  ],
+  "timestamp_fields": [
+    "start",
+    "end"
+  ],
+  "excluded_fields": [
+    "id",
+    "external_id",
+    "modified",
+    "source"
+  ],
   "unicode_only_countercheck": {
     "uni_original_no_bom": {
       "label": "uni_original_no_bom",
@@ -37,8 +66,12 @@
         "unchanged": 0,
         "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
       },
-      "workspace_verified": true,
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
       "persisted_count": 1,
+      "field_differences": {},
+      "timestamp_normalizations": {},
       "persisted_records_checked": [
         {
           "course": "UNI_ONLY",
@@ -47,8 +80,7 @@
           "title_utf8_hex": "436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a",
           "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20e0a4a8e0a4aee0a4b8e0a58de0a4a4e0a58720e4b896e7958c"
         }
-      ],
-      "exact_field_diffs": {}
+      ]
     },
     "uni_original_with_bom": {
       "label": "uni_original_with_bom",
@@ -86,8 +118,12 @@
         "unchanged": 0,
         "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
       },
-      "workspace_verified": true,
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
       "persisted_count": 1,
+      "field_differences": {},
+      "timestamp_normalizations": {},
       "persisted_records_checked": [
         {
           "course": "UNI_ONLY",
@@ -96,8 +132,7 @@
           "title_utf8_hex": "436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a",
           "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20e0a4a8e0a4aee0a4b8e0a58de0a4a4e0a58720e4b896e7958c"
         }
-      ],
-      "exact_field_diffs": {}
+      ]
     },
     "uni_excel_direct_resaved_utf8": {
       "label": "uni_excel_direct_resaved_utf8",
@@ -135,18 +170,11 @@
         "unchanged": 0,
         "revision": "b34183e53fd48884a77a4ce5cc48f7e2d2e47934e91dea7768ac6971a16a9d2a"
       },
-      "workspace_verified": true,
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
       "persisted_count": 1,
-      "persisted_records_checked": [
-        {
-          "course": "UNI_ONLY",
-          "title": "CafÃ© rÃ©sumÃ© â€” à¤•à¤•à¥à¤·à¤¾ â€” äºˆå®š â€” ðŸ“š",
-          "notes": "Plain single-line note: à¤¨à¤®à¤¸à¥à¤¤à¥‡ ä¸–ç•Œ",
-          "title_utf8_hex": "436166c383c2a92072c383c2a973756dc383c2a920c3a2e282ace2809d20c3a0c2a4e280a2c3a0c2a4e280a2c3a0c2a5c28dc3a0c2a4c2b7c3a0c2a4c2be20c3a2e282ace2809d20c3a4c2bacb86c3a5c2aec5a120c3a2e282ace2809d20c3b0c5b8e2809cc5a1",
-          "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20c3a0c2a4c2a8c3a0c2a4c2aec3a0c2a4c2b8c3a0c2a5c28dc3a0c2a4c2a4c3a0c2a5e280a120c3a4c2b8e28093c3a7e280a2c592"
-        }
-      ],
-      "exact_field_diffs": {
+      "field_differences": {
         "UNI_ONLY": {
           "title": {
             "expected": "Café résumé — कक्षा — 予定 — 📚",
@@ -157,7 +185,17 @@
             "actual": "Plain single-line note: à¤¨à¤®à¤¸à¥à¤¤à¥‡ ä¸–ç•Œ"
           }
         }
-      }
+      },
+      "timestamp_normalizations": {},
+      "persisted_records_checked": [
+        {
+          "course": "UNI_ONLY",
+          "title": "CafÃ© rÃ©sumÃ© â€” à¤•à¤•à¥à¤·à¤¾ â€” äºˆå®š â€” ðŸ“š",
+          "notes": "Plain single-line note: à¤¨à¤®à¤¸à¥à¤¤à¥‡ ä¸–ç•Œ",
+          "title_utf8_hex": "436166c383c2a92072c383c2a973756dc383c2a920c3a2e282ace2809d20c3a0c2a4e280a2c3a0c2a4e280a2c3a0c2a5c28dc3a0c2a4c2b7c3a0c2a4c2be20c3a2e282ace2809d20c3a4c2bacb86c3a5c2aec5a120c3a2e282ace2809d20c3b0c5b8e2809cc5a1",
+          "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20c3a0c2a4c2a8c3a0c2a4c2aec3a0c2a4c2b8c3a0c2a5c28dc3a0c2a4c2a4c3a0c2a5e280a120c3a4c2b8e28093c3a7e280a2c592"
+        }
+      ]
     },
     "uni_excel_direct_resaved_ansi": {
       "label": "uni_excel_direct_resaved_ansi",
@@ -195,8 +233,12 @@
         "unchanged": 0,
         "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
       },
-      "workspace_verified": true,
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
       "persisted_count": 1,
+      "field_differences": {},
+      "timestamp_normalizations": {},
       "persisted_records_checked": [
         {
           "course": "UNI_ONLY",
@@ -205,8 +247,7 @@
           "title_utf8_hex": "436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a",
           "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20e0a4a8e0a4aee0a4b8e0a58de0a4a4e0a58720e4b896e7958c"
         }
-      ],
-      "exact_field_diffs": {}
+      ]
     },
     "uni_excel_bom_resaved_utf8": {
       "label": "uni_excel_bom_resaved_utf8",
@@ -244,8 +285,12 @@
         "unchanged": 0,
         "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
       },
-      "workspace_verified": true,
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
       "persisted_count": 1,
+      "field_differences": {},
+      "timestamp_normalizations": {},
       "persisted_records_checked": [
         {
           "course": "UNI_ONLY",
@@ -254,8 +299,7 @@
           "title_utf8_hex": "436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a",
           "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20e0a4a8e0a4aee0a4b8e0a58de0a4a4e0a58720e4b896e7958c"
         }
-      ],
-      "exact_field_diffs": {}
+      ]
     }
   },
   "full_12_record_reimport": {
@@ -297,10 +341,11 @@
         "unchanged": 0,
         "revision": "e772b8971b724126cd35bde46f93ee6c32670a7542179f87bf30a6ac70cdb384"
       },
-      "workspace_verified": true,
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
       "persisted_count": 12,
-      "persisted_records_checked": null,
-      "exact_field_diffs": {
+      "field_differences": {
         "LEGACY_SP": {
           "title": {
             "expected": "  =1+1",
@@ -309,14 +354,6 @@
           "notes": {
             "expected": "  +2+3",
             "actual": "+2+3"
-          },
-          "start": {
-            "expected": "2027-01-20T09:00:00+05:30",
-            "actual": "2027-01-20T03:30:00.000+00:00"
-          },
-          "end": {
-            "expected": "2027-01-20T10:00:00+05:30",
-            "actual": "2027-01-20T04:30:00.000+00:00"
           }
         },
         "LEGACY_TAB": {
@@ -327,7 +364,21 @@
           "notes": {
             "expected": "\t+2+3",
             "actual": "+2+3"
+          }
+        }
+      },
+      "timestamp_normalizations": {
+        "LEGACY_SP": {
+          "start": {
+            "expected": "2027-01-20T09:00:00+05:30",
+            "actual": "2027-01-20T03:30:00.000+00:00"
           },
+          "end": {
+            "expected": "2027-01-20T10:00:00+05:30",
+            "actual": "2027-01-20T04:30:00.000+00:00"
+          }
+        },
+        "LEGACY_TAB": {
           "start": {
             "expected": "2027-01-20T09:00:00+05:30",
             "actual": "2027-01-20T03:30:00.000+00:00"
@@ -337,7 +388,8 @@
             "actual": "2027-01-20T04:30:00.000+00:00"
           }
         }
-      }
+      },
+      "persisted_records_checked": null
     },
     "full_original_with_bom": {
       "label": "full_original_with_bom",
@@ -377,10 +429,11 @@
         "unchanged": 0,
         "revision": "e772b8971b724126cd35bde46f93ee6c32670a7542179f87bf30a6ac70cdb384"
       },
-      "workspace_verified": true,
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
       "persisted_count": 12,
-      "persisted_records_checked": null,
-      "exact_field_diffs": {
+      "field_differences": {
         "LEGACY_SP": {
           "title": {
             "expected": "  =1+1",
@@ -389,14 +442,6 @@
           "notes": {
             "expected": "  +2+3",
             "actual": "+2+3"
-          },
-          "start": {
-            "expected": "2027-01-20T09:00:00+05:30",
-            "actual": "2027-01-20T03:30:00.000+00:00"
-          },
-          "end": {
-            "expected": "2027-01-20T10:00:00+05:30",
-            "actual": "2027-01-20T04:30:00.000+00:00"
           }
         },
         "LEGACY_TAB": {
@@ -407,7 +452,21 @@
           "notes": {
             "expected": "\t+2+3",
             "actual": "+2+3"
+          }
+        }
+      },
+      "timestamp_normalizations": {
+        "LEGACY_SP": {
+          "start": {
+            "expected": "2027-01-20T09:00:00+05:30",
+            "actual": "2027-01-20T03:30:00.000+00:00"
           },
+          "end": {
+            "expected": "2027-01-20T10:00:00+05:30",
+            "actual": "2027-01-20T04:30:00.000+00:00"
+          }
+        },
+        "LEGACY_TAB": {
           "start": {
             "expected": "2027-01-20T09:00:00+05:30",
             "actual": "2027-01-20T03:30:00.000+00:00"
@@ -417,7 +476,8 @@
             "actual": "2027-01-20T04:30:00.000+00:00"
           }
         }
-      }
+      },
+      "persisted_records_checked": null
     },
     "full_excel_direct_resaved_utf8": {
       "label": "full_excel_direct_resaved_utf8",
@@ -435,10 +495,13 @@
       "confirmed": false,
       "confirm_status": null,
       "confirm_body": null,
-      "workspace_verified": false,
+      "workspace_read_success": null,
+      "structure_matches_expected": null,
+      "structure_errors": null,
       "persisted_count": null,
-      "persisted_records_checked": null,
-      "exact_field_diffs": null
+      "field_differences": null,
+      "timestamp_normalizations": null,
+      "persisted_records_checked": null
     },
     "full_excel_direct_resaved_ansi": {
       "label": "full_excel_direct_resaved_ansi",
@@ -456,10 +519,13 @@
       "confirmed": false,
       "confirm_status": null,
       "confirm_body": null,
-      "workspace_verified": false,
+      "workspace_read_success": null,
+      "structure_matches_expected": null,
+      "structure_errors": null,
       "persisted_count": null,
-      "persisted_records_checked": null,
-      "exact_field_diffs": null
+      "field_differences": null,
+      "timestamp_normalizations": null,
+      "persisted_records_checked": null
     },
     "full_excel_qt_general_resaved_utf8": {
       "label": "full_excel_qt_general_resaved_utf8",
@@ -477,10 +543,13 @@
       "confirmed": false,
       "confirm_status": null,
       "confirm_body": null,
-      "workspace_verified": false,
+      "workspace_read_success": null,
+      "structure_matches_expected": null,
+      "structure_errors": null,
       "persisted_count": null,
-      "persisted_records_checked": null,
-      "exact_field_diffs": null
+      "field_differences": null,
+      "timestamp_normalizations": null,
+      "persisted_records_checked": null
     },
     "full_excel_qt_all_text_resaved_utf8": {
       "label": "full_excel_qt_all_text_resaved_utf8",
@@ -498,10 +567,13 @@
       "confirmed": false,
       "confirm_status": null,
       "confirm_body": null,
-      "workspace_verified": false,
+      "workspace_read_success": null,
+      "structure_matches_expected": null,
+      "structure_errors": null,
       "persisted_count": null,
-      "persisted_records_checked": null,
-      "exact_field_diffs": null
+      "field_differences": null,
+      "timestamp_normalizations": null,
+      "persisted_records_checked": null
     }
   }
 }

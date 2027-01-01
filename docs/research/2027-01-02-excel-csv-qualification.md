@@ -2,7 +2,9 @@
 
 - **Date:** 2027-01-02 (IST / UTC)
 - **Evidence class:** `Synthetic verified — Excel COM automation` (not real institutional exports; interactive Power Query UI and interactive formula-bar editing were not tested)
-- **Tested Daymark commit (`main`):** `2eec9f58ba03c78167e18fbd9fe8bab8a1d02e6b` (PR #44 merge)
+- **Excel observation Daymark commit (`main`):** `2eec9f58ba03c78167e18fbd9fe8bab8a1d02e6b` (PR #44 merge)
+- **Replay Daymark commit (`docs/phase2-excel-csv-evidence`):** `407f0a824e50fa4615f55f9c74f6ddc2214c25fa` (docs/evidence-only commit above `2eec9f5`; identical backend/frontend code)
+- **Status:** **Tested — compatibility failures observed** (synthetic Excel COM automation; interactive Power Query UI, interactive formula-bar editing, LibreOffice Calc, Google Sheets, and authorized real institutional exports remain untested/blocked)
 - **Environment:** Microsoft Excel `16.0` build `20729` (`16.0.20729.20116`), `Microsoft Windows 11 Home Single Language 26300`, locale `en-US` / UI culture `en-US`
 - **Excel automation settings:** Invisible isolated Excel COM instance with `AutomationSecurity = 3` (`msoAutomationSecurityForceDisable`), `DisplayAlerts = false`, `EnableEvents = false`, `AskToUpdateLinks = false`
 - **Scope:** Evidence only — zero production changes. Adding a UTF-8 BOM to `/api/export.csv` is kept out of this PR as a separate decision/implementation PR; a BOM may improve Unicode direct opening in Excel, but it does **not** resolve date-only coercion or establish Excel round-trip compatibility.
@@ -16,22 +18,44 @@ All scripts, synthetic fixtures, sanitized result JSON, and SHA-256 hashes live 
 
 | Path | Purpose |
 | --- | --- |
-| [`generate_fixtures.py`](excel-csv-qualification/generate_fixtures.py) | Generates synthetic CSVs through the real FastAPI `/api/export.csv` endpoint in a temporary SQLite workspace |
-| [`run_excel_probe.ps1`](excel-csv-qualification/run_excel_probe.ps1) | Runs the isolated Excel COM scenarios, logs full `QueryTables` properties, and writes cell-level `Value2`, `Text`, `Formula`, `HasFormula`, and `NumberFormat` |
-| [`verify_reimport.py`](excel-csv-qualification/verify_reimport.py) | Runs Daymark `/api/import/csv?format=csv&preview=true`, confirms only HTTP `200` previews, reads back `/api/workspace`, compares persisted fields, and writes `manifest-sha256.json` |
-| [`fixtures/`](excel-csv-qualification/fixtures/) | 6 synthetic CSV inputs (no-BOM and BOM variants for Unicode-only and full 12-record exports, plus minimal LF/CRLF multiline CSVs) |
+| [`generate_fixtures.py`](excel-csv-qualification/generate_fixtures.py) | Generates synthetic CSVs into a **separate** timestamped temp directory (never overwriting committed evidence) |
+| [`run_excel_probe.ps1`](excel-csv-qualification/run_excel_probe.ps1) | Runs the isolated Excel COM scenarios into a **separate** timestamped temp directory, logs full `QueryTables` properties, and writes cell-level `Value2`, `Text`, `Formula`, `HasFormula`, and `NumberFormat` |
+| [`verify_reimport.py`](excel-csv-qualification/verify_reimport.py) | Default `--mode replay` verifies manifest hashes and replays committed `fixtures/` and `outputs/` through Daymark without Excel; `--mode probe` validates a new run in separate directories |
+| [`fixtures/`](excel-csv-qualification/fixtures/) | 6 byte-preserved synthetic CSV inputs (no-BOM and BOM variants for Unicode-only and full 12-record exports, plus minimal LF/CRLF multiline CSVs) |
+| [`outputs/`](excel-csv-qualification/outputs/) | 7 byte-preserved synthetic Excel `16.0.20729.20116` re-saved CSV outputs archived from the recorded probe run |
 | [`results/export-baseline.json`](excel-csv-qualification/results/export-baseline.json) | Source record baselines and export headers (`Content-Type: text/csv; charset=utf-8`, `BOM=false`) |
-| [`results/excel-probe-results.json`](excel-csv-qualification/results/excel-probe-results.json) | Full cell-level Excel COM probe output (`816` inspected cells across all scenarios) |
-| [`results/reimport-results.json`](excel-csv-qualification/results/reimport-results.json) | Preview, confirm, and `/api/workspace` persistence results |
-| [`results/manifest-sha256.json`](excel-csv-qualification/results/manifest-sha256.json) | SHA-256 hashes and byte lengths for all 6 fixtures, 3 result files, and 7 temporary Excel re-saved CSV outputs |
+| [`results/excel-probe-results.json`](excel-csv-qualification/results/excel-probe-results.json) | Full cell-level Excel COM probe output (`816` cell observations across scenarios, including repeated observations) |
+| [`results/reimport-results.json`](excel-csv-qualification/results/reimport-results.json) | Replay preview, confirm, `workspace_read_success`, `structure_matches_expected`, `field_differences`, and `timestamp_normalizations` results |
+| [`results/manifest-sha256.json`](excel-csv-qualification/results/manifest-sha256.json) | SHA-256 hashes and byte lengths for all 16 committed files (`fixtures/`, `outputs/`, `results/`) plus both observation and replay Daymark SHAs |
 
-### Reproduce on Windows with Microsoft Excel
+### Replay Archived Evidence (No Excel Required)
 
 ```powershell
-python docs/research/excel-csv-qualification/generate_fixtures.py
-powershell -NoProfile -ExecutionPolicy Bypass -File docs/research/excel-csv-qualification/run_excel_probe.ps1
 python docs/research/excel-csv-qualification/verify_reimport.py
 ```
+
+By default, replay verifies `results/manifest-sha256.json`, runs all 11 archived cases against isolated temporary Daymark workspaces, prints summary status, and leaves committed files untouched. Pass `--out-json <path>` to save a new replay report elsewhere.
+
+### Run a New Excel Probe (Does Not Overwrite Historical Evidence)
+
+```powershell
+$run = Join-Path ([System.IO.Path]::GetTempPath()) "daymark-excel-qual-new-run"
+python docs/research/excel-csv-qualification/generate_fixtures.py --out-dir $run
+powershell -NoProfile -ExecutionPolicy Bypass -File docs/research/excel-csv-qualification/run_excel_probe.ps1 -FixturesDir "$run\fixtures" -RunDir $run
+python docs/research/excel-csv-qualification/verify_reimport.py --mode probe --fixtures-dir "$run\fixtures" --outputs-dir "$run\outputs" --results-dir "$run\results" --out-json "$run\results\reimport-results.json"
+```
+
+### Field Comparison Contract (`verify_reimport.py`)
+
+Before constructing any dictionary keyed by `course`, `checked_by_course()` validates:
+1. Expected and actual record counts match.
+2. `course` labels are non-empty and unique in both expected and actual datasets.
+3. Actual `course` labels exactly equal the expected label set.
+
+Persistence checks run only after `confirm_status == 200` and `workspace_read_success == true`:
+- **Compared fields (`compared_fields`):** `kind`, `title`, `notes`, `course`, `location`, `start`, `end`, `due`, `done`, `busy`, `repeat`, `repeat_until`, `skip_days`, `completed_days`, `reminder`.
+- **Classified separately (`timestamp_fields`):** `start` and `end` differences representing the exact same ISO 8601 instant (for example, `2027-01-20T09:00:00+05:30` vs `2027-01-20T03:30:00.000+00:00`) are recorded under `timestamp_normalizations`, not `field_differences`.
+- **Intentionally excluded (`excluded_fields`):** server-regenerated `id`, `external_id`, `modified`, and destination-assigned `source`.
 
 ---
 
@@ -48,13 +72,13 @@ python docs/research/excel-csv-qualification/verify_reimport.py
 
 ### Daymark Preview, Confirm & `/api/workspace` Persistence
 
-| File | Bytes / BOM | Preview HTTP | Confirm HTTP | Workspace Verified | Persisted Count | Exact Field Diffs vs Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| `daymark-unicode-only.csv` (original) | `367` / `false` | `200` | `200` | **Yes** | `1` | **None** (`{}`) |
-| `daymark-unicode-only-bom.csv` (original + BOM) | `370` / `true` | `200` | `200` | **Yes** | `1` | **None** (`{}`) |
-| `resaved_uni_only_direct_utf8.csv` (`xlCSVUTF8`, no-BOM open) | `446` / `true` | `200` | `200` | **Yes** | `1` | **SILENT MOJIBAKE CORRUPTION** (`title` & `notes` double-encoded) |
-| `resaved_uni_only_direct_ansi.csv` (`xlCSV`, no-BOM open) | `367` / `false` | `200` | `200` | **Yes** | `1` | **None** (`{}`) — CP1252 save reverted mojibake bytes back to UTF-8 |
-| `resaved_uni_only_bom_utf8.csv` (`xlCSVUTF8`, BOM open) | `370` / `true` | `200` | `200` | **Yes** | `1` | **None** (`{}`) |
+| File | Bytes / BOM | Preview HTTP | Confirm HTTP | `workspace_read_success` | `structure_matches_expected` | Persisted Count | `field_differences` / `timestamp_normalizations` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [`fixtures/daymark-unicode-only.csv`](excel-csv-qualification/fixtures/daymark-unicode-only.csv) | `367` / `false` | `200` | `200` | `true` | `true` | `1` | `0` / `0` |
+| [`fixtures/daymark-unicode-only-bom.csv`](excel-csv-qualification/fixtures/daymark-unicode-only-bom.csv) | `370` / `true` | `200` | `200` | `true` | `true` | `1` | `0` / `0` |
+| [`outputs/resaved_uni_only_direct_utf8.csv`](excel-csv-qualification/outputs/resaved_uni_only_direct_utf8.csv) | `446` / `true` | `200` | `200` | `true` | `true` | `1` | **`1` — SILENT MOJIBAKE CORRUPTION** (`title` & `notes` double-encoded) / `0` |
+| [`outputs/resaved_uni_only_direct_ansi.csv`](excel-csv-qualification/outputs/resaved_uni_only_direct_ansi.csv) | `367` / `false` | `200` | `200` | `true` | `true` | `1` | `0` / `0` — CP1252 save reverted mojibake bytes back to UTF-8 |
+| [`outputs/resaved_uni_only_bom_utf8.csv`](excel-csv-qualification/outputs/resaved_uni_only_bom_utf8.csv) | `370` / `true` | `200` | `200` | `true` | `true` | `1` | `0` / `0` |
 
 **UTF-8 byte evidence for silent corruption (`resaved_uni_only_direct_utf8.csv`):**
 - Expected `title` hex: `436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a`
@@ -97,7 +121,7 @@ python docs/research/excel-csv-qualification/verify_reimport.py
 | `lf_querytable_utf8_text` (`QueryTables`) | **`3`** | `task`, `ML Test`, `Line 1` | **`Line 2"`**, `null`, `null` |
 | `crlf_querytable_utf8_text` (`QueryTables`) | **`3`** | `task`, `ML Test`, `Line 1` | **`Line 2"`**, `null`, `null` |
 
-**Conclusion:** The row splitting is specific to Excel's legacy `QueryTables` text importer (`TEXT;`), **not** `Workbooks.Open`. Even on a minimal 2-row CSV with `TextFileTextQualifier = 1` (`xlTextQualifierDoubleQuote`) and `xlTextFormat` on all 3 columns, `QueryTables` splits on both embedded `\n` and `\r\n`, leaking the closing quote into row 3 column A (`kind='Line 2"'`). Modern Power Query (`Data → From Text/CSV` / `Csv.Document`) was **not** tested here.
+**Conclusion:** Multiline splitting was observed in **Microsoft Excel `16.0.20729.20116` with the recorded `QueryTables` configuration** (`TEXT;`, `TextFileTextQualifier = 1`, `TextFileColumnDataTypes = xlTextFormat`), where both embedded `\n` and `\r\n` split the 2-row CSV into 3 rows and leaked the closing quote into row 3 column A (`kind='Line 2"'`). `Workbooks.Open` kept both minimal LF and CRLF fixtures intact in 2 rows. Modern Power Query (`Data → From Text/CSV` / `Csv.Document`) and other Excel versions were **not** tested here.
 
 ---
 
@@ -105,18 +129,18 @@ python docs/research/excel-csv-qualification/verify_reimport.py
 
 ### Preview vs Persistence (Strictly Separated)
 
-| File | Bytes / BOM | Preview HTTP | Confirm HTTP | Workspace Verified | Persisted Count | Exact Field Diffs / Rejection Detail |
-| --- | --- | --- | --- | --- | --- | --- |
-| `daymark-full-export.csv` (original) | `2,239` / `false` | `200` | `200` | **Yes** | `12` | `2` expected diffs: `LEGACY_SP` (`"  =1+1"` → `"=1+1"`), `LEGACY_TAB` (`"\t=1+1"` → `"=1+1"`) from `value.strip()` (`backend/transfer.py:70`) + equivalent `+05:30` → `+00:00` timestamp normalization |
-| `daymark-full-export-bom.csv` (original + BOM) | `2,242` / `true` | `200` | `200` | **Yes** | `12` | Same `2` expected diffs (`utf-8-sig` accepts BOM) |
-| `resaved_full_direct_utf8.csv` (`xlCSVUTF8`) | `2,329` / `true` | `422` | Not run | No | — | `"CSV row 3: Value error, Invalid isoformat string: '1/14/2027'"` |
-| `resaved_full_direct_ansi.csv` (`xlCSV`) | `2,239` / `false` | `422` | Not run | No | — | `"CSV row 3: Value error, Invalid isoformat string: '1/14/2027'"` |
-| `resaved_full_qt_general.csv` (`QueryTables` General → `xlCSVUTF8`) | `2,297` / `true` | `422` | Not run | No | — | `"CSV row 2: Value error, Events need matching start and end date types"` |
-| `resaved_full_qt_all_text.csv` (`QueryTables` Text → `xlCSVUTF8`) | `2,301` / `true` | `422` | Not run | No | — | `"CSV row 2: Value error, Events need matching start and end date types"` |
+| File | Bytes / BOM | Preview HTTP | Confirm HTTP | `workspace_read_success` | `structure_matches_expected` | Persisted Count | `field_differences` / `timestamp_normalizations` / Rejection Detail |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [`fixtures/daymark-full-export.csv`](excel-csv-qualification/fixtures/daymark-full-export.csv) | `2,239` / `false` | `200` | `200` | `true` | `true` | `12` | `2` exact diffs (`LEGACY_SP`, `LEGACY_TAB` leading whitespace stripped by `value.strip()` in `backend/transfer.py:70`) / `2` equivalent `+05:30` → `+00:00` timestamp normalizations |
+| [`fixtures/daymark-full-export-bom.csv`](excel-csv-qualification/fixtures/daymark-full-export-bom.csv) | `2,242` / `true` | `200` | `200` | `true` | `true` | `12` | Same `2` exact diffs / `2` equivalent timestamp normalizations (`utf-8-sig` accepts BOM) |
+| [`outputs/resaved_full_direct_utf8.csv`](excel-csv-qualification/outputs/resaved_full_direct_utf8.csv) | `2,329` / `true` | `422` | `null` | `null` | `null` | `null` | `"CSV row 3: Value error, Invalid isoformat string: '1/14/2027'"` |
+| [`outputs/resaved_full_direct_ansi.csv`](excel-csv-qualification/outputs/resaved_full_direct_ansi.csv) | `2,239` / `false` | `422` | `null` | `null` | `null` | `null` | `"CSV row 3: Value error, Invalid isoformat string: '1/14/2027'"` |
+| [`outputs/resaved_full_qt_general.csv`](excel-csv-qualification/outputs/resaved_full_qt_general.csv) | `2,297` / `true` | `422` | `null` | `null` | `null` | `null` | `"CSV row 2: Value error, Events need matching start and end date types"` |
+| [`outputs/resaved_full_qt_all_text.csv`](excel-csv-qualification/outputs/resaved_full_qt_all_text.csv) | `2,301` / `true` | `422` | `null` | `null` | `null` | `null` | `"CSV row 2: Value error, Events need matching start and end date types"` |
 
 ### Formula & Date-Coercion Cell Evidence
 
-> **Narrowed claim:** **No formulas were detected in the inspected cells for these fixtures and opening paths.** Across all scenarios in `excel-probe-results.json` (`816` inspected cells total across Countercheck 1, Countercheck 2, and all 6 full-fixture Excel runs), `HasFormula` was `false` for every inspected cell.
+> **Narrowed claim:** **No formulas were detected in the inspected cells for these fixtures and opening paths.** Across all scenarios in `excel-probe-results.json`, there were **`816` cell observations across scenarios (including repeated observations of the same fixture cells across open, reopen, and import paths)**, and `HasFormula` was `false` for every observed cell.
 
 Representative cell-level evidence from `direct_open_with_bom` (`direct_open_no_bom` and `reopen_resaved_direct_utf8` showed identical `HasFormula=false` and `NumberFormat` values, with mojibake on `F_FW`):
 
@@ -148,9 +172,9 @@ Full list (16 entries) is recorded in [`results/manifest-sha256.json`](excel-csv
 | `fixtures/daymark-minimal-multiline-crlf.csv` | `49` | `785b12b3b76cfdc68427bb65377afa67efaa19a75b4aee7b99f99c7ed71c2b9b` |
 | `fixtures/daymark-full-export.csv` | `2,239` | `d06c4d9af3b3f4a4898201f814f31cdca88bd5b77dd12394c981e50f1748a920` |
 | `fixtures/daymark-full-export-bom.csv` | `2,242` | `3ab45da37c82245f84606effdc9268450eef83af7868ffaff621328ce834d4ad` |
-| `excel_temp_output/resaved_uni_only_direct_utf8.csv` | `446` | `1a6d239844eb74aaa1a7e063053abdc6f05d92769efbbe0d8431685ddd198644` |
-| `excel_temp_output/resaved_full_direct_utf8.csv` | `2,329` | `ae1493796d1e50cc884b7ec01ef03addfea37170797e8ecfd77d1a6c35b1e952` |
-| `excel_temp_output/resaved_full_qt_all_text.csv` | `2,301` | `d7f43e9fde702e168e06ba776153a864561de6f551f75736ef9aa067685f19f4` |
+| `outputs/resaved_uni_only_direct_utf8.csv` | `446` | `1a6d239844eb74aaa1a7e063053abdc6f05d92769efbbe0d8431685ddd198644` |
+| `outputs/resaved_full_direct_utf8.csv` | `2,329` | `ae1493796d1e50cc884b7ec01ef03addfea37170797e8ecfd77d1a6c35b1e952` |
+| `outputs/resaved_full_qt_all_text.csv` | `2,301` | `d7f43e9fde702e168e06ba776153a864561de6f551f75736ef9aa067685f19f4` |
 
 ---
 

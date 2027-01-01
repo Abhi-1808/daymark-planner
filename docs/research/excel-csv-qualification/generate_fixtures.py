@@ -5,17 +5,19 @@ real FastAPI HTTP endpoints. No credentials, private records, or local paths
 are written into fixtures or outputs.
 """
 
+import argparse
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[2]
-FIXTURES = HERE / "fixtures"
 ORIGIN = "http://localhost:8000"
 
 sys.path.insert(0, str(REPO_ROOT))
@@ -90,7 +92,21 @@ def export_workspace(records, *, legacy_rows=()):
 
 
 def main():
-    FIXTURES.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Generate synthetic Daymark CSV fixtures into a separate output directory.")
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="Target directory (defaults to a new timestamped directory under system temp so archived evidence is never overwritten).",
+    )
+    args = parser.parse_args()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%SZ")
+    out_dir = args.out_dir if args.out_dir is not None else Path(tempfile.gettempdir()) / "daymark-excel-qual-runs" / stamp
+    fixtures_dir = out_dir / "fixtures"
+    results_dir = out_dir / "results"
+    fixtures_dir.mkdir(parents=True, exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
+    git_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
 
     # Countercheck 1 fixture: Unicode-only task, NO dates, NO multiline fields
     unicode_only_records = [
@@ -102,14 +118,14 @@ def main():
         }
     ]
     uni = export_workspace(unicode_only_records)
-    (FIXTURES / "daymark-unicode-only.csv").write_bytes(uni["bytes"])
-    (FIXTURES / "daymark-unicode-only-bom.csv").write_bytes(b"\xef\xbb\xbf" + uni["bytes"])
+    (fixtures_dir / "daymark-unicode-only.csv").write_bytes(uni["bytes"])
+    (fixtures_dir / "daymark-unicode-only-bom.csv").write_bytes(b"\xef\xbb\xbf" + uni["bytes"])
 
     # Countercheck 2 fixtures: minimal quoted multiline CSVs (LF and CRLF), no dates/Unicode/quotes
     ml_lf = b'kind,title,notes\r\ntask,ML Test,"Line 1\nLine 2"\r\n'
     ml_crlf = b'kind,title,notes\r\ntask,ML Test,"Line 1\r\nLine 2"\r\n'
-    (FIXTURES / "daymark-minimal-multiline-lf.csv").write_bytes(ml_lf)
-    (FIXTURES / "daymark-minimal-multiline-crlf.csv").write_bytes(ml_crlf)
+    (fixtures_dir / "daymark-minimal-multiline-lf.csv").write_bytes(ml_lf)
+    (fixtures_dir / "daymark-minimal-multiline-crlf.csv").write_bytes(ml_crlf)
 
     # Full 12-record fixture (mirrors original qualification run)
     full_records = [
@@ -158,11 +174,13 @@ def main():
         ("legacy-tab-eq", "LEGACY_TAB", "\t=1+1", "\t+2+3"),
     ]
     full = export_workspace(full_records, legacy_rows=legacy_rows)
-    (FIXTURES / "daymark-full-export.csv").write_bytes(full["bytes"])
-    (FIXTURES / "daymark-full-export-bom.csv").write_bytes(b"\xef\xbb\xbf" + full["bytes"])
+    (fixtures_dir / "daymark-full-export.csv").write_bytes(full["bytes"])
+    (fixtures_dir / "daymark-full-export-bom.csv").write_bytes(b"\xef\xbb\xbf" + full["bytes"])
 
     # Store non-secret expected baselines for verify_reimport.py
     meta = {
+        "generated_daymark_sha": git_sha,
+        "generated_timestamp_utc": stamp,
         "unicode_only": {
             "content_type": uni["content_type"],
             "content_disposition": uni["content_disposition"],
@@ -179,10 +197,8 @@ def main():
             "source_records": full["source_records"],
         },
     }
-    results_dir = HERE / "results"
-    results_dir.mkdir(parents=True, exist_ok=True)
     (results_dir / "export-baseline.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Wrote synthetic fixtures to {FIXTURES.name}/ (unicode_only={len(uni['bytes'])}B, full={len(full['bytes'])}B, ml_lf={len(ml_lf)}B, ml_crlf={len(ml_crlf)}B)")
+    print(f"Wrote synthetic fixtures to {out_dir} (unicode_only={len(uni['bytes'])}B, full={len(full['bytes'])}B, ml_lf={len(ml_lf)}B, ml_crlf={len(ml_crlf)}B)")
 
 
 if __name__ == "__main__":
