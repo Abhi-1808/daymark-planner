@@ -60,4 +60,52 @@ void main() {
     await tester.pump();
     expect(connected.toString(), 'https://planner.example.net/');
   });
+
+  testWidgets(
+    'validation waits for submit, revalidates on edit, and clears when valid',
+    (tester) async {
+      Uri? connected;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConnectionScreen(onConnect: (uri) async => connected = uri),
+        ),
+      );
+      final input = find.byType(TextFormField);
+
+      // 1. Initial typing shows no premature validation error.
+      await tester.enterText(input, 'http://planner');
+      await tester.pump();
+      expect(find.text('Enter an HTTPS server address.'), findsNothing);
+      expect(connected, isNull);
+
+      // 2. Invalid submission reveals the validation error and rejects connect.
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(find.text('Enter an HTTPS server address.'), findsOneWidget);
+      expect(connected, isNull);
+
+      // 3. Editing to a valid HTTPS address clears the error without submitting.
+      await tester.enterText(input, 'https://planner.example.net:8443');
+      await tester.pump();
+      expect(find.text('Enter an HTTPS server address.'), findsNothing);
+      expect(connected, isNull);
+
+      // 4. Editing back to an invalid address re-shows the error and still rejects Connect.
+      await tester.enterText(input, 'https://planner.example.net/settings');
+      await tester.pump();
+      expect(find.text('Enter an HTTPS server address.'), findsOneWidget);
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(find.text('Enter an HTTPS server address.'), findsOneWidget);
+      expect(connected, isNull);
+
+      // 5. Editing back to a valid address clears it, and submitting invokes onConnect normalized.
+      await tester.enterText(input, ' https://planner.example.net:8443 ');
+      await tester.pump();
+      expect(find.text('Enter an HTTPS server address.'), findsNothing);
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(connected, Uri.parse('https://planner.example.net:8443/'));
+    },
+  );
 }
