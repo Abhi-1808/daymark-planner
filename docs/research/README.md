@@ -47,6 +47,7 @@ understand evidence classes and status rules first.
 - [2026-12-26 MyCamu review](2026-12-26-mycamu-review.md)
 - [2026-12-27 connection roadmap](2026-12-27-connection-roadmap.md)
 - [2026-12-29 beta audit](2026-12-29-beta-audit.md)
+- [2027-01-01 live verification & engineering handover](2027-01-01-live-verification-and-handover.md)
 
 ## Related repository documents
 
