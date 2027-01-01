@@ -73,7 +73,7 @@ def _parse_csv(raw, zone):
                 if value.startswith("'") and needs_apostrophe_escape(value):
                     data[key] = value[1:]
             for key in DATE_FIELDS:
-                if key not in data or len(data[key]) == 10 or key not in ("start", "end"):
+                if key not in data or len(data[key]) == 10 or key not in ("start", "end") or "T" not in data[key]:
                     continue
                 instant = datetime.fromisoformat(data[key])
                 if instant.tzinfo is None:
