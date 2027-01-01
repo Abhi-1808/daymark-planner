@@ -1,0 +1,15 @@
+kind,title,notes,course,category,color,start,end,due,location,priority,done,repeat,repeat_until,skip_days,completed_days,attendance,minutes,target,busy,reminder,parent,source
+event,"Café résumé — कक्षा — 予定 — 📚, ""quoted""","Line 1, with comma
+Line 2 ""quoted""
+Line 3: नमस्ते 世界",UNICODE,personal,teal,2027-01-12T03:30:00.000+00:00,2027-01-12T05:00:00.000+00:00,,"Room 101, Block A",normal,FALSE,none,,[],[],present,60,75,TRUE,15,,manual
+event,Date-only seminar,All-day record,DATEONLY,personal,teal,1/14/2027,1/15/2027,,,normal,FALSE,none,,[],[],present,60,75,FALSE,,,manual
+task,Completed task sample,Done with list fields,TASK,personal,teal,,,1/16/2027,,normal,TRUE,daily,1/20/2027,"[""2027-01-17""]","[""2027-01-16""]",present,60,75,TRUE,,,manual
+event,'=1+1,"'=SUM(1,2)",F_EQ,personal,teal,2027-01-18T05:30:00.000+00:00,2027-01-18T06:30:00.000+00:00,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual
+event,'+1+2,'+2+3,F_PLUS,personal,teal,2027-01-18T06:30:00.000+00:00,2027-01-18T07:30:00.000+00:00,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual
+event,'-3-4,'-5-6,F_MINUS,personal,teal,2027-01-18T07:30:00.000+00:00,2027-01-18T08:30:00.000+00:00,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual
+event,"'@SUM(1,2)",'@note,F_AT,personal,teal,2027-01-18T08:30:00.000+00:00,2027-01-18T09:30:00.000+00:00,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual
+event,'＝1+1,'＋２,F_FW,personal,teal,2027-01-18T09:30:00.000+00:00,2027-01-18T10:30:00.000+00:00,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual
+event,''=keep,'ordinary,APOS_FORMULA,personal,teal,2027-01-19T03:30:00.000+00:00,2027-01-19T04:30:00.000+00:00,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual
+event,'O'Brien,plain apostrophe,APOS_PLAIN,personal,teal,2027-01-19T04:30:00.000+00:00,2027-01-19T05:30:00.000+00:00,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual
+event,'  =1+1,'  +2+3,LEGACY_SP,personal,teal,2027-01-20T09:00:00+05:30,2027-01-20T10:00:00+05:30,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual
+event,"'	=1+1","'	+2+3",LEGACY_TAB,personal,teal,2027-01-20T09:00:00+05:30,2027-01-20T10:00:00+05:30,,,normal,FALSE,none,,[],[],present,60,75,TRUE,,,manual

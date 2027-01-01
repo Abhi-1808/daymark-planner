@@ -1,0 +1,579 @@
+{
+  "mode": "replay",
+  "excel_observation_daymark_sha": "2eec9f58ba03c78167e18fbd9fe8bab8a1d02e6b",
+  "replay_daymark_sha": "407f0a824e50fa4615f55f9c74f6ddc2214c25fa",
+  "compared_fields": [
+    "kind",
+    "title",
+    "notes",
+    "course",
+    "location",
+    "start",
+    "end",
+    "due",
+    "done",
+    "busy",
+    "repeat",
+    "repeat_until",
+    "skip_days",
+    "completed_days",
+    "reminder"
+  ],
+  "timestamp_fields": [
+    "start",
+    "end"
+  ],
+  "excluded_fields": [
+    "id",
+    "external_id",
+    "modified",
+    "source"
+  ],
+  "unicode_only_countercheck": {
+    "uni_original_no_bom": {
+      "label": "uni_original_no_bom",
+      "file": "daymark-unicode-only.csv",
+      "byte_len": 367,
+      "sha256": "b3e0ae08697fe03eff192da00b8e68b2214e502ff2bfeac0efdd8e898515a51d",
+      "has_utf8_bom": false,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 1,
+      "preview_status": 200,
+      "preview_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": true,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
+      },
+      "confirmed": true,
+      "confirm_status": 200,
+      "confirm_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": false,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
+      },
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
+      "persisted_count": 1,
+      "field_differences": {},
+      "timestamp_normalizations": {},
+      "persisted_records_checked": [
+        {
+          "course": "UNI_ONLY",
+          "title": "Café résumé — कक्षा — 予定 — 📚",
+          "notes": "Plain single-line note: नमस्ते 世界",
+          "title_utf8_hex": "436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a",
+          "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20e0a4a8e0a4aee0a4b8e0a58de0a4a4e0a58720e4b896e7958c"
+        }
+      ]
+    },
+    "uni_original_with_bom": {
+      "label": "uni_original_with_bom",
+      "file": "daymark-unicode-only-bom.csv",
+      "byte_len": 370,
+      "sha256": "b7fa08aae7d43da0a460a3f48f604831af12450db0a9cec4f580eda16e4ce134",
+      "has_utf8_bom": true,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 1,
+      "preview_status": 200,
+      "preview_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": true,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
+      },
+      "confirmed": true,
+      "confirm_status": 200,
+      "confirm_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": false,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
+      },
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
+      "persisted_count": 1,
+      "field_differences": {},
+      "timestamp_normalizations": {},
+      "persisted_records_checked": [
+        {
+          "course": "UNI_ONLY",
+          "title": "Café résumé — कक्षा — 予定 — 📚",
+          "notes": "Plain single-line note: नमस्ते 世界",
+          "title_utf8_hex": "436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a",
+          "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20e0a4a8e0a4aee0a4b8e0a58de0a4a4e0a58720e4b896e7958c"
+        }
+      ]
+    },
+    "uni_excel_direct_resaved_utf8": {
+      "label": "uni_excel_direct_resaved_utf8",
+      "file": "resaved_uni_only_direct_utf8.csv",
+      "byte_len": 446,
+      "sha256": "1a6d239844eb74aaa1a7e063053abdc6f05d92769efbbe0d8431685ddd198644",
+      "has_utf8_bom": true,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 1,
+      "preview_status": 200,
+      "preview_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": true,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "b34183e53fd48884a77a4ce5cc48f7e2d2e47934e91dea7768ac6971a16a9d2a"
+      },
+      "confirmed": true,
+      "confirm_status": 200,
+      "confirm_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": false,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "b34183e53fd48884a77a4ce5cc48f7e2d2e47934e91dea7768ac6971a16a9d2a"
+      },
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
+      "persisted_count": 1,
+      "field_differences": {
+        "UNI_ONLY": {
+          "title": {
+            "expected": "Café résumé — कक्षा — 予定 — 📚",
+            "actual": "CafÃ© rÃ©sumÃ© â€” à¤•à¤•à¥à¤·à¤¾ â€” äºˆå®š â€” ðŸ“š"
+          },
+          "notes": {
+            "expected": "Plain single-line note: नमस्ते 世界",
+            "actual": "Plain single-line note: à¤¨à¤®à¤¸à¥à¤¤à¥‡ ä¸–ç•Œ"
+          }
+        }
+      },
+      "timestamp_normalizations": {},
+      "persisted_records_checked": [
+        {
+          "course": "UNI_ONLY",
+          "title": "CafÃ© rÃ©sumÃ© â€” à¤•à¤•à¥à¤·à¤¾ â€” äºˆå®š â€” ðŸ“š",
+          "notes": "Plain single-line note: à¤¨à¤®à¤¸à¥à¤¤à¥‡ ä¸–ç•Œ",
+          "title_utf8_hex": "436166c383c2a92072c383c2a973756dc383c2a920c3a2e282ace2809d20c3a0c2a4e280a2c3a0c2a4e280a2c3a0c2a5c28dc3a0c2a4c2b7c3a0c2a4c2be20c3a2e282ace2809d20c3a4c2bacb86c3a5c2aec5a120c3a2e282ace2809d20c3b0c5b8e2809cc5a1",
+          "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20c3a0c2a4c2a8c3a0c2a4c2aec3a0c2a4c2b8c3a0c2a5c28dc3a0c2a4c2a4c3a0c2a5e280a120c3a4c2b8e28093c3a7e280a2c592"
+        }
+      ]
+    },
+    "uni_excel_direct_resaved_ansi": {
+      "label": "uni_excel_direct_resaved_ansi",
+      "file": "resaved_uni_only_direct_ansi.csv",
+      "byte_len": 367,
+      "sha256": "f336a7c8e51e6fd0051fbb55dc8d7676b41ac1b7f2e47d1d3c181f77fed7b181",
+      "has_utf8_bom": false,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 1,
+      "preview_status": 200,
+      "preview_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": true,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
+      },
+      "confirmed": true,
+      "confirm_status": 200,
+      "confirm_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": false,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
+      },
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
+      "persisted_count": 1,
+      "field_differences": {},
+      "timestamp_normalizations": {},
+      "persisted_records_checked": [
+        {
+          "course": "UNI_ONLY",
+          "title": "Café résumé — कक्षा — 予定 — 📚",
+          "notes": "Plain single-line note: नमस्ते 世界",
+          "title_utf8_hex": "436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a",
+          "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20e0a4a8e0a4aee0a4b8e0a58de0a4a4e0a58720e4b896e7958c"
+        }
+      ]
+    },
+    "uni_excel_bom_resaved_utf8": {
+      "label": "uni_excel_bom_resaved_utf8",
+      "file": "resaved_uni_only_bom_utf8.csv",
+      "byte_len": 370,
+      "sha256": "42e6f5330757af5021acc0441bdf8ee8ca09f55cd4d9169a518ba7fc097a709c",
+      "has_utf8_bom": true,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 1,
+      "preview_status": 200,
+      "preview_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": true,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
+      },
+      "confirmed": true,
+      "confirm_status": 200,
+      "confirm_body": {
+        "count": 1,
+        "totals": {
+          "task": 1
+        },
+        "preview": false,
+        "imported": 1,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "84cac12ded55011bae15e52dbdceb2a6577061e5b86c2fe414d5d800583204c7"
+      },
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
+      "persisted_count": 1,
+      "field_differences": {},
+      "timestamp_normalizations": {},
+      "persisted_records_checked": [
+        {
+          "course": "UNI_ONLY",
+          "title": "Café résumé — कक्षा — 予定 — 📚",
+          "notes": "Plain single-line note: नमस्ते 世界",
+          "title_utf8_hex": "436166c3a92072c3a973756dc3a920e2809420e0a495e0a495e0a58de0a4b7e0a4be20e2809420e4ba88e5ae9a20e2809420f09f939a",
+          "notes_utf8_hex": "506c61696e2073696e676c652d6c696e65206e6f74653a20e0a4a8e0a4aee0a4b8e0a58de0a4a4e0a58720e4b896e7958c"
+        }
+      ]
+    }
+  },
+  "full_12_record_reimport": {
+    "full_original_no_bom": {
+      "label": "full_original_no_bom",
+      "file": "daymark-full-export.csv",
+      "byte_len": 2239,
+      "sha256": "d06c4d9af3b3f4a4898201f814f31cdca88bd5b77dd12394c981e50f1748a920",
+      "has_utf8_bom": false,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 12,
+      "preview_status": 200,
+      "preview_body": {
+        "count": 12,
+        "totals": {
+          "event": 11,
+          "task": 1
+        },
+        "preview": true,
+        "imported": 12,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "e772b8971b724126cd35bde46f93ee6c32670a7542179f87bf30a6ac70cdb384"
+      },
+      "confirmed": true,
+      "confirm_status": 200,
+      "confirm_body": {
+        "count": 12,
+        "totals": {
+          "event": 11,
+          "task": 1
+        },
+        "preview": false,
+        "imported": 12,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "e772b8971b724126cd35bde46f93ee6c32670a7542179f87bf30a6ac70cdb384"
+      },
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
+      "persisted_count": 12,
+      "field_differences": {
+        "LEGACY_SP": {
+          "title": {
+            "expected": "  =1+1",
+            "actual": "=1+1"
+          },
+          "notes": {
+            "expected": "  +2+3",
+            "actual": "+2+3"
+          }
+        },
+        "LEGACY_TAB": {
+          "title": {
+            "expected": "\t=1+1",
+            "actual": "=1+1"
+          },
+          "notes": {
+            "expected": "\t+2+3",
+            "actual": "+2+3"
+          }
+        }
+      },
+      "timestamp_normalizations": {
+        "LEGACY_SP": {
+          "start": {
+            "expected": "2027-01-20T09:00:00+05:30",
+            "actual": "2027-01-20T03:30:00.000+00:00"
+          },
+          "end": {
+            "expected": "2027-01-20T10:00:00+05:30",
+            "actual": "2027-01-20T04:30:00.000+00:00"
+          }
+        },
+        "LEGACY_TAB": {
+          "start": {
+            "expected": "2027-01-20T09:00:00+05:30",
+            "actual": "2027-01-20T03:30:00.000+00:00"
+          },
+          "end": {
+            "expected": "2027-01-20T10:00:00+05:30",
+            "actual": "2027-01-20T04:30:00.000+00:00"
+          }
+        }
+      },
+      "persisted_records_checked": null
+    },
+    "full_original_with_bom": {
+      "label": "full_original_with_bom",
+      "file": "daymark-full-export-bom.csv",
+      "byte_len": 2242,
+      "sha256": "3ab45da37c82245f84606effdc9268450eef83af7868ffaff621328ce834d4ad",
+      "has_utf8_bom": true,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 12,
+      "preview_status": 200,
+      "preview_body": {
+        "count": 12,
+        "totals": {
+          "event": 11,
+          "task": 1
+        },
+        "preview": true,
+        "imported": 12,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "e772b8971b724126cd35bde46f93ee6c32670a7542179f87bf30a6ac70cdb384"
+      },
+      "confirmed": true,
+      "confirm_status": 200,
+      "confirm_body": {
+        "count": 12,
+        "totals": {
+          "event": 11,
+          "task": 1
+        },
+        "preview": false,
+        "imported": 12,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "revision": "e772b8971b724126cd35bde46f93ee6c32670a7542179f87bf30a6ac70cdb384"
+      },
+      "workspace_read_success": true,
+      "structure_matches_expected": true,
+      "structure_errors": [],
+      "persisted_count": 12,
+      "field_differences": {
+        "LEGACY_SP": {
+          "title": {
+            "expected": "  =1+1",
+            "actual": "=1+1"
+          },
+          "notes": {
+            "expected": "  +2+3",
+            "actual": "+2+3"
+          }
+        },
+        "LEGACY_TAB": {
+          "title": {
+            "expected": "\t=1+1",
+            "actual": "=1+1"
+          },
+          "notes": {
+            "expected": "\t+2+3",
+            "actual": "+2+3"
+          }
+        }
+      },
+      "timestamp_normalizations": {
+        "LEGACY_SP": {
+          "start": {
+            "expected": "2027-01-20T09:00:00+05:30",
+            "actual": "2027-01-20T03:30:00.000+00:00"
+          },
+          "end": {
+            "expected": "2027-01-20T10:00:00+05:30",
+            "actual": "2027-01-20T04:30:00.000+00:00"
+          }
+        },
+        "LEGACY_TAB": {
+          "start": {
+            "expected": "2027-01-20T09:00:00+05:30",
+            "actual": "2027-01-20T03:30:00.000+00:00"
+          },
+          "end": {
+            "expected": "2027-01-20T10:00:00+05:30",
+            "actual": "2027-01-20T04:30:00.000+00:00"
+          }
+        }
+      },
+      "persisted_records_checked": null
+    },
+    "full_excel_direct_resaved_utf8": {
+      "label": "full_excel_direct_resaved_utf8",
+      "file": "resaved_full_direct_utf8.csv",
+      "byte_len": 2329,
+      "sha256": "ae1493796d1e50cc884b7ec01ef03addfea37170797e8ecfd77d1a6c35b1e952",
+      "has_utf8_bom": true,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 12,
+      "preview_status": 422,
+      "preview_body": {
+        "detail": "CSV row 3: Value error, Invalid isoformat string: '1/14/2027'"
+      },
+      "confirmed": false,
+      "confirm_status": null,
+      "confirm_body": null,
+      "workspace_read_success": null,
+      "structure_matches_expected": null,
+      "structure_errors": null,
+      "persisted_count": null,
+      "field_differences": null,
+      "timestamp_normalizations": null,
+      "persisted_records_checked": null
+    },
+    "full_excel_direct_resaved_ansi": {
+      "label": "full_excel_direct_resaved_ansi",
+      "file": "resaved_full_direct_ansi.csv",
+      "byte_len": 2239,
+      "sha256": "5948f9528d8afe8177cd7160eab8e699ddc7d5efdaa643daf075e39772747d84",
+      "has_utf8_bom": false,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 12,
+      "preview_status": 422,
+      "preview_body": {
+        "detail": "CSV row 3: Value error, Invalid isoformat string: '1/14/2027'"
+      },
+      "confirmed": false,
+      "confirm_status": null,
+      "confirm_body": null,
+      "workspace_read_success": null,
+      "structure_matches_expected": null,
+      "structure_errors": null,
+      "persisted_count": null,
+      "field_differences": null,
+      "timestamp_normalizations": null,
+      "persisted_records_checked": null
+    },
+    "full_excel_qt_general_resaved_utf8": {
+      "label": "full_excel_qt_general_resaved_utf8",
+      "file": "resaved_full_qt_general.csv",
+      "byte_len": 2297,
+      "sha256": "c15213d08bc2c1a6e6296b4dd94767467f42286d17deed155b1ad3dc066de6ae",
+      "has_utf8_bom": true,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 14,
+      "preview_status": 422,
+      "preview_body": {
+        "detail": "CSV row 2: Value error, Events need matching start and end date types"
+      },
+      "confirmed": false,
+      "confirm_status": null,
+      "confirm_body": null,
+      "workspace_read_success": null,
+      "structure_matches_expected": null,
+      "structure_errors": null,
+      "persisted_count": null,
+      "field_differences": null,
+      "timestamp_normalizations": null,
+      "persisted_records_checked": null
+    },
+    "full_excel_qt_all_text_resaved_utf8": {
+      "label": "full_excel_qt_all_text_resaved_utf8",
+      "file": "resaved_full_qt_all_text.csv",
+      "byte_len": 2301,
+      "sha256": "d7f43e9fde702e168e06ba776153a864561de6f551f75736ef9aa067685f19f4",
+      "has_utf8_bom": true,
+      "utf8_decodable": true,
+      "utf8_error": null,
+      "csv_data_rows": 14,
+      "preview_status": 422,
+      "preview_body": {
+        "detail": "CSV row 2: Value error, Events need matching start and end date types"
+      },
+      "confirmed": false,
+      "confirm_status": null,
+      "confirm_body": null,
+      "workspace_read_success": null,
+      "structure_matches_expected": null,
+      "structure_errors": null,
+      "persisted_count": null,
+      "field_differences": null,
+      "timestamp_normalizations": null,
+      "persisted_records_checked": null
+    }
+  }
+}
