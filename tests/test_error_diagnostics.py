@@ -395,6 +395,81 @@ class ConnectorErrorDiagnosticsTests(unittest.TestCase):
         after = store.sync_states()["microsoft"]
         self.assertEqual(after, winner)
 
+    def test_connect_desktop_outlook_preserves_error_kind_and_prior_snapshot(self):
+        cfg = self.make_config("desktop-connect-kind.sqlite3")
+        store = Store(cfg.db)
+        store.init()
+        providers = Providers(cfg, store)
+
+        # Seed a prior successful Classic Outlook snapshot to verify failed reconnect retains it.
+        with patch("backend.providers.desktop_request", return_value={
+            "account": "student@bennett.edu.in",
+            "events": [{
+                "id": "ev-1", "subject": "Existing Outlook event", "isAllDay": False,
+                "start": {"dateTime": "2027-01-12T09:00:00+05:30"},
+                "end": {"dateTime": "2027-01-12T10:00:00+05:30"},
+            }],
+            "tasks": [],
+        }):
+            providers.connect_desktop_outlook("student@bennett.edu.in")
+        prior_token = store.connection("microsoft")["token"]
+        prior_success = store.sync_states()["microsoft"]["last_success"]
+        self.assertIsNotNone(prior_success)
+
+        # 1. DesktopOutlookError(error_kind="desktop_unavailable") must persist error_kind="desktop_unavailable".
+        def fail_unavailable(*_args, **_kwargs):
+            raise DesktopOutlookError(
+                "Daymark could not connect to Classic Outlook. Open Classic Outlook with the intended account, wait for it to finish starting, and retry.",
+                error_kind="desktop_unavailable",
+            )
+
+        with patch("backend.providers.desktop_request", side_effect=fail_unavailable):
+            with self.assertRaises(ProviderError) as ctx:
+                providers.connect_desktop_outlook("student@bennett.edu.in")
+        self.assertEqual(ctx.exception.error_kind, "desktop_unavailable")
+        state = store.sync_states()["microsoft"]
+        self.assertEqual(state["state"], "error")
+        self.assertEqual(state["error_kind"], "desktop_unavailable")
+        self.assertEqual(state["last_success"], prior_success)
+        self.assertEqual(store.connection("microsoft")["token"], prior_token)
+        self.assertEqual([r["title"] for r in store.snapshot()["records"]], ["Existing Outlook event"])
+
+        # 2. Incomplete/invalid snapshot (KeyError/ValueError) persists error_kind="invalid_response".
+        with patch("backend.providers.desktop_request", return_value={
+            "account": "student@bennett.edu.in",
+            "events": [{"id": "bad", "subject": "Broken"}],
+            "tasks": [],
+        }):
+            with self.assertRaises(ProviderError) as ctx:
+                providers.connect_desktop_outlook("student@bennett.edu.in")
+        self.assertEqual(ctx.exception.error_kind, "invalid_response")
+        self.assertEqual(store.sync_states()["microsoft"]["error_kind"], "invalid_response")
+        self.assertEqual(store.sync_states()["microsoft"]["last_success"], prior_success)
+
+        # 3. Unexpected exception persists error_kind="unknown" (consistent with sync()).
+        with patch("backend.providers.desktop_request", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                providers.connect_desktop_outlook("student@bennett.edu.in")
+        self.assertEqual(store.sync_states()["microsoft"]["error_kind"], "unknown")
+        self.assertEqual(store.sync_states()["microsoft"]["last_success"], prior_success)
+
+        # 4. Recovery clears both error and error_kind and updates snapshot.
+        with patch("backend.providers.desktop_request", return_value={
+            "account": "student@bennett.edu.in",
+            "events": [{
+                "id": "ev-2", "subject": "Recovered Outlook event", "isAllDay": False,
+                "start": {"dateTime": "2027-01-13T09:00:00+05:30"},
+                "end": {"dateTime": "2027-01-13T10:00:00+05:30"},
+            }],
+            "tasks": [],
+        }):
+            providers.connect_desktop_outlook("student@bennett.edu.in")
+        recovered = store.sync_states()["microsoft"]
+        self.assertEqual(recovered["state"], "success")
+        self.assertIsNone(recovered["error"])
+        self.assertIsNone(recovered["error_kind"])
+        self.assertEqual([r["title"] for r in store.snapshot()["records"]], ["Recovered Outlook event"])
+
 
 if __name__ == "__main__":
     unittest.main()
