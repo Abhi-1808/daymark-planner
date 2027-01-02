@@ -3,8 +3,8 @@
 > **Draft proposal — NOT approved for pilot launch.** Documentation merge does not authorize inviting participants or announcing availability. Before distributing this guide, the maintainer must resolve `<MAINTAINER_SUPPORT_CONTACT>`, approve cohort size and observation period, and record a go/no-go decision. Never distribute this guide with `<MAINTAINER_SUPPORT_CONTACT>` still unresolved.
 
 - **Tested baseline commit:** `3588c48e3e5a2581e95b465ca202834b31da7a97` (`main`, post-merge CI [`53231719850`](https://github.com/Abhi-1808/daymark-planner/actions/runs/53231719850): **success**)
-- **Verified environment (actually tested):** Windows 11 Home Single Language (`10.0.26300`, `26H2`), Git `2.56.1.windows.2`, Python `3.12.10` (`py -3.12`), Node.js `v22.24.0`, npm `10.9.9`, and headless Chromium `161.0.8219.4` (automated verification driver only).
-- **Not yet pilot-qualified:** Windows 10, other Python `3.11+` / Node `22.12+` releases, and interactive desktop browsers (Edge, Chrome, Brave) satisfy or match repository requirements, **not** completed pilot qualification.
+- **Verified environment (actually tested):** Windows 11 Home Single Language (`10.0.26300`, `26H2`), Git `2.56.1.windows.2`, Python `3.12.10` (`py -3.12`), Node.js `v22.24.0`, npm `10.9.9`, `Google Chrome 159.0.8154.113` (automated Playwright control over installed Chrome with isolated headless profiles — **not** a human interactive session), and headless Chromium `161.0.8219.4` (automated verification driver).
+- **Not yet pilot-qualified:** Windows 10, other Python `3.11+` / Node `22.12+` releases, other desktop browsers (Edge, Brave), and a human interactive browser session.
 - **Support contact:** `<MAINTAINER_SUPPORT_CONTACT>` *(must be replaced before any participant distribution)*
 
 ---
@@ -124,7 +124,7 @@ Reload `http://localhost:8000` in your browser.
   3. **Return to your original workspace:** Press `Ctrl+C` in the port `8001` terminal, then launch using the **Restart (same workspace)** commands above (`DAYMARK_DB="<ABSOLUTE_PILOT_REPO_PATH>\pilot-data\daymark.sqlite3"`, `DAYMARK_ORIGIN="http://localhost:8000"`, port `8000`) and reopen `http://localhost:8000`.
 - **Withdraw from the pilot / clear your data:**
   1. In **Settings → Workspace data → Clear workspace**, type `CLEAR` and select **Permanently clear workspace**.
-  2. Stop the server (`Ctrl+C`), then delete **only** the dedicated pilot database folder you created during setup (`<ABSOLUTE_PILOT_REPO_PATH>\pilot-data`, and `<ABSOLUTE_PILOT_REPO_PATH>\pilot-restore-test` if created — containing `daymark.sqlite3`, any `*-wal`/`*-shm` files, and any `.token-key` if created).
+  2. Stop the server (`Ctrl+C`) and wait for the process to exit and the PowerShell prompt to return (in the tested Windows environment, `daymark.sqlite3.lock` remained briefly held for roughly `100 ms` during exit; do not treat that duration as a guaranteed timeout), then delete **only** the dedicated pilot database folder you created during setup (`<ABSOLUTE_PILOT_REPO_PATH>\pilot-data`, and `<ABSOLUTE_PILOT_REPO_PATH>\pilot-restore-test` if created — containing `daymark.sqlite3`, any `*-wal`/`*-shm` files, and any `.token-key` if created).
   3. **Keep any downloaded backup JSON files** unless you explicitly choose to delete them yourself.
   4. Clear browser site data for `http://localhost:8000` (and `http://localhost:8001` if used).
 - **Important limitation (no secure erasure):** Clearing the workspace performs logical deletion. Deleting local files and clearing browser data do not certify secure erasure. Device encryption can reduce exposure but does not replace an appropriate device-retirement or sanitization procedure.
@@ -137,6 +137,8 @@ Reload `http://localhost:8000` in your browser.
 - **Accessibility limitations:** Dialog names, search input label, modal focus containment/restoration, and mobile Settings reflow have automated regression coverage, **not** a claim of complete accessibility compliance or full screen-reader qualification.
 - **Recurrence limitations:** Basic DST-safe weekly/daily recurrence has automated unit coverage, **not** a claim of universal recurrence correctness (e.g., complex RFC 5545 `EXDATE`/`RDATE`/institutional exceptions).
 - **Spreadsheet export caveat:** **Export CSV** writes a UTF-8 BOM for better Unicode opening, but Excel `16.0.20729.20116` still coerces ISO dates and splits quoted multiline notes under `QueryTables`. Do not edit and re-import dated or multiline CSVs without verifying values.
+- **Recovery if the server is stopped:** Because Daymark's service worker caches the app shell, reloading `http://localhost:8000` after `Ctrl+C` may still render a cached page rather than a browser error. Edits require the Uvicorn server to be running — restart using the commands in Section 2 and reload.
+- **Recovery if port `8000` is already in use (`[Errno 10048]`, exit code `3`):** In the rehearsal, the occupied-port launch failed and the existing database's size and SHA-256 remained unchanged. Either stop the other terminal running on port `8000`, or launch the **same** absolute `DAYMARK_DB` on a free port (for example, `DAYMARK_ORIGIN="http://localhost:8002"` and `--port 8002`).
 - **Recovery if the browser shows stale data or fails to connect:** Confirm the Uvicorn terminal is still running on `127.0.0.1:8000` with the same absolute `DAYMARK_DB`, press `Ctrl+Shift+R` to reload, or restart the server (`Ctrl+C`, then the Restart commands in Section 2). Never expose the loopback server directly to the public internet.
 
 ---
