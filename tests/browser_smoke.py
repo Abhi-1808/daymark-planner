@@ -1363,7 +1363,13 @@ def sync_diagnostics_ui(browser, url):
                     "error": "Temporary issue.",
                     "totals": {"event": 0, "task": 0}, "counts": {},
                 },
-                "bennett": {"available": False, "configured": False, "connected": False, "browser": False, "sync_state": "idle"},
+                "bennett": {
+                    "available": True, "configured": True, "connected": True, "browser": False,
+                    "synced": "2027-01-01T10:00:00+00:00", "state": "failed",
+                    "sync_state": "error", "error_kind": "rate_limit",
+                    "error": "Provider rate limit reached. Your previous data is still available. Try again shortly.",
+                    "totals": {"event": 1, "task": 0}, "counts": {},
+                },
                 "camu": {"available": False, "configured": False, "connected": False, "sync_state": "idle"},
             },
         })
@@ -1385,6 +1391,8 @@ def sync_diagnostics_ui(browser, url):
         settings_link.click()
         expect(page.get_by_text("Unavailable here", exact=True)).to_be_visible()
         expect(page.get_by_text("Sync error", exact=True)).to_be_visible()
+        expect(page.get_by_text("Rate limited", exact=True)).to_be_visible()
+        expect(page.get_by_text("Provider rate limit reached. Your previous data is still available. Try again shortly.", exact=True)).to_be_visible()
         expect(page.get_by_text("Sign-in issue", exact=False)).to_have_count(0)
 
         sync_btn = page.get_by_role("button", name="Sync now — Google Calendar and Tasks")

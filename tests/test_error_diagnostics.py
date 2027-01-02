@@ -470,6 +470,218 @@ class ConnectorErrorDiagnosticsTests(unittest.TestCase):
         self.assertIsNone(recovered["error_kind"])
         self.assertEqual([r["title"] for r in store.snapshot()["records"]], ["Recovered Outlook event"])
 
+    def test_save_bennett_feed_forwards_error_kind_and_recovers(self):
+        from datetime import date, timedelta
+        from contextlib import contextmanager
+
+        cfg = self.make_config("bennett-save-kind.sqlite3")
+        app = create_app(cfg)
+        feed_url = BENNETT_SECRET_URL
+        start_day = (date.today() + timedelta(days=1)).strftime("%Y%m%d")
+        end_day = (date.today() + timedelta(days=2)).strftime("%Y%m%d")
+        valid_ics = (
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:b-1\r\n"
+            f"DTSTART;VALUE=DATE:{start_day}\r\nDTEND;VALUE=DATE:{end_day}\r\n"
+            "SUMMARY:Original Bennett Deadline\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        ).encode("utf-8")
+        updated_ics = valid_ics.replace(b"Original Bennett Deadline", b"Recovered Bennett Deadline")
+
+        class FakeClient:
+            def __init__(self, handler):
+                self._handler = handler
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+            @contextmanager
+            def stream(self, _method, _url):
+                yield self._handler()
+
+        with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000)) as client:
+            store = Store(cfg.db)
+            client.get("/api/workspace")
+            headers = {"Origin": ORIGIN, "X-Daymark-CSRF": client.cookies.get("daymark_csrf", "")}
+
+            # Seed a connected Bennett feed with 1 event and non-null last_success.
+            with patch.object(Providers, "client", return_value=FakeClient(
+                lambda: httpx.Response(200, headers={"content-type": "text/calendar"}, content=valid_ics,
+                                       request=httpx.Request("GET", feed_url)),
+            )):
+                r0 = client.post("/api/connections/bennett/start", json={"subscription_url": feed_url}, headers=headers)
+            self.assertEqual(r0.status_code, 200)
+            prior_success = store.sync_states()["bennett"]["last_success"]
+            self.assertIsNotNone(prior_success)
+            self.assertEqual([r["title"] for r in store.snapshot()["records"]], ["Original Bennett Deadline"])
+
+            def save_with(handler):
+                with patch.object(Providers, "client", return_value=FakeClient(handler)):
+                    return client.post("/api/connections/bennett/start", json={"subscription_url": feed_url}, headers=headers)
+
+            # 1. Auth failure (401) -> needs_sign_in + error_kind="auth"
+            r = save_with(lambda: httpx.Response(401, request=httpx.Request("GET", feed_url)))
+            self.assertEqual(r.status_code, 422)
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "auth")
+            st = store.sync_states()["bennett"]
+            self.assertEqual((st["state"], st["error_kind"], st["last_success"]), ("needs_sign_in", "auth", prior_success))
+            self.assertEqual(client.get("/api/workspace").json()["connections"]["bennett"]["error_kind"], "auth")
+            self.assertEqual([x["title"] for x in store.snapshot()["records"]], ["Original Bennett Deadline"])
+
+            # 2. Rate limiting (429) -> error + error_kind="rate_limit"
+            r = save_with(lambda: httpx.Response(429, request=httpx.Request("GET", feed_url)))
+            self.assertEqual(r.status_code, 422)
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "rate_limit")
+            st = store.sync_states()["bennett"]
+            self.assertEqual((st["state"], st["error_kind"], st["last_success"]), ("error", "rate_limit", prior_success))
+            self.assertEqual([x["title"] for x in store.snapshot()["records"]], ["Original Bennett Deadline"])
+
+            # 3. 500 containing misleading "unauthorized" text -> unavailable (never inferred as auth)
+            r = save_with(lambda: httpx.Response(
+                500, json={"error": "unauthorized expired token"},
+                request=httpx.Request("GET", feed_url),
+            ))
+            self.assertEqual(r.status_code, 422)
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "unavailable")
+            st = store.sync_states()["bennett"]
+            self.assertEqual((st["state"], st["error_kind"], st["last_success"]), ("error", "unavailable", prior_success))
+            self.assertEqual([x["title"] for x in store.snapshot()["records"]], ["Original Bennett Deadline"])
+
+            # 4. Transport error -> unavailable
+            def raise_connect():
+                raise httpx.ConnectError("network down", request=httpx.Request("GET", feed_url))
+
+            r = save_with(raise_connect)
+            self.assertEqual(r.status_code, 422)
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "unavailable")
+            self.assertEqual(store.sync_states()["bennett"]["error_kind"], "unavailable")
+            self.assertEqual(store.sync_states()["bennett"]["last_success"], prior_success)
+
+            # 5. Invalid ICS content (parse ValueError) -> invalid_response
+            r = save_with(lambda: httpx.Response(
+                200, headers={"content-type": "text/calendar"}, content=b"NOT A VALID CALENDAR",
+                request=httpx.Request("GET", feed_url),
+            ))
+            self.assertEqual(r.status_code, 422)
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "invalid_response")
+            self.assertEqual(store.sync_states()["bennett"]["error_kind"], "invalid_response")
+            self.assertEqual(store.sync_states()["bennett"]["last_success"], prior_success)
+            self.assertEqual([x["title"] for x in store.snapshot()["records"]], ["Original Bennett Deadline"])
+
+            # 6. HTML page response -> invalid_response
+            r = save_with(lambda: httpx.Response(
+                200, headers={"content-type": "text/html"}, content=b"<html>login</html>",
+                request=httpx.Request("GET", feed_url),
+            ))
+            self.assertEqual(r.status_code, 422)
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "invalid_response")
+            self.assertEqual(store.sync_states()["bennett"]["error_kind"], "invalid_response")
+
+            # 7. Unexpected RuntimeError -> error_kind="unknown" (not NULL)
+            with patch.object(Providers, "verify_bennett", side_effect=RuntimeError("boom")):
+                with self.assertRaises(RuntimeError):
+                    client.post("/api/connections/bennett/start", json={"subscription_url": feed_url}, headers=headers)
+            self.assertEqual(store.sync_states()["bennett"]["error_kind"], "unknown")
+            self.assertEqual(store.sync_states()["bennett"]["last_success"], prior_success)
+
+            # 8. Recovery clears error and error_kind and updates records.
+            r = save_with(lambda: httpx.Response(
+                200, headers={"content-type": "text/calendar"}, content=updated_ics,
+                request=httpx.Request("GET", feed_url),
+            ))
+            self.assertEqual(r.status_code, 200)
+            st = store.sync_states()["bennett"]
+            self.assertEqual(st["state"], "success")
+            self.assertIsNone(st["error"])
+            self.assertIsNone(st["error_kind"])
+            self.assertEqual([x["title"] for x in store.snapshot()["records"]], ["Recovered Bennett Deadline"])
+
+    def test_desktop_mail_forwards_error_kind_and_isolates_sync_state(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("DAYMARK_")}
+        env.update(
+            DAYMARK_ORIGIN=ORIGIN,
+            DAYMARK_DB=str(Path(self.temp.name) / "desktop-mail-kind.sqlite3"),
+            DAYMARK_SYNC_SECONDS="0",
+            DAYMARK_PASSWORD="",
+            DAYMARK_TOKEN_KEY=self.key,
+            DAYMARK_MICROSOFT_MAIL="1",
+            DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE="",
+            DAYMARK_MICROSOFT_DESKTOP_CLIENT_FILE="",
+        )
+        with patch.dict(os.environ, env, clear=True):
+            cfg = Settings()
+        app = create_app(cfg)
+        with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000)) as client:
+            store = Store(cfg.db)
+            providers = Providers(cfg, store)
+            with patch("backend.providers.desktop_request", return_value={
+                "account": "student@bennett.edu.in",
+                "events": [{
+                    "id": "ev-1", "subject": "Calendar Sentinel", "isAllDay": False,
+                    "start": {"dateTime": "2027-01-12T09:00:00+05:30"},
+                    "end": {"dateTime": "2027-01-12T10:00:00+05:30"},
+                }],
+                "tasks": [{"id": "t-1", "title": "Task Sentinel", "due": "2027-01-14", "done": False}],
+            }):
+                providers.connect_desktop_outlook("student@bennett.edu.in")
+
+            def db_snapshot():
+                return (
+                    store.snapshot()["records"],
+                    store.sync_states(),
+                    store.connection("microsoft"),
+                )
+
+            before = db_snapshot()
+            self.assertEqual(before[1]["microsoft"]["state"], "success")
+            self.assertIsNotNone(before[1]["microsoft"]["last_success"])
+
+            # 1. DesktopOutlookError(desktop_unavailable) -> HTTP 409, detail preserved, header set, DB unchanged
+            with patch("backend.providers.desktop_request", side_effect=DesktopOutlookError(
+                "Daymark could not connect to Classic Outlook.", error_kind="desktop_unavailable",
+            )):
+                r = client.get("/api/outlook/mail")
+            self.assertEqual(r.status_code, 409)
+            self.assertEqual(r.json(), {"detail": "Daymark could not connect to Classic Outlook."})
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "desktop_unavailable")
+            self.assertEqual(db_snapshot(), before)
+
+            # 2. DesktopOutlookError(unavailable) -> HTTP 409, header set, DB unchanged
+            with patch("backend.providers.desktop_request", side_effect=DesktopOutlookError(
+                "Classic Outlook did not respond.", error_kind="unavailable",
+            )):
+                r = client.get("/api/outlook/mail")
+            self.assertEqual(r.status_code, 409)
+            self.assertEqual(r.json(), {"detail": "Classic Outlook did not respond."})
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "unavailable")
+            self.assertEqual(db_snapshot(), before)
+
+            # 3. Incomplete snapshot -> HTTP 409, invalid_response, DB unchanged
+            with patch("backend.providers.desktop_request", return_value={
+                "account": "student@bennett.edu.in",
+                "messages": "not-a-list",
+            }):
+                r = client.get("/api/outlook/mail")
+            self.assertEqual(r.status_code, 409)
+            self.assertEqual(r.json(), {"detail": "Classic Outlook returned incomplete email headers."})
+            self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "invalid_response")
+            self.assertEqual(db_snapshot(), before)
+
+            # 4. Successful mail fetch leaves sync_state, timestamps, counts, records, and token untouched
+            with patch("backend.providers.desktop_request", return_value={
+                "account": "student@bennett.edu.in",
+                "messages": [{
+                    "id": "m-1", "subject": "Lab reminder",
+                    "from": {"emailAddress": {"address": "faculty@bennett.edu.in"}},
+                    "receivedDateTime": "2027-01-01T09:00:00+00:00",
+                }],
+            }):
+                r = client.get("/api/outlook/mail")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()[0]["subject"], "Lab reminder")
+            self.assertEqual(db_snapshot(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

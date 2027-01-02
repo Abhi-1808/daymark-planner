@@ -190,10 +190,15 @@ class Providers:
                 if counts is None:
                     raise ProviderError("The Bennett connection changed. Try again.")
             except ProviderError as error:
-                self.store.mark_sync("bennett", "error", str(error), attempt=attempt)
+                kind = error.error_kind or ("auth" if error.needs_sign_in else "unknown")
+                state = "needs_sign_in" if error.needs_sign_in else "error"
+                self.store.mark_sync("bennett", state, str(error), attempt=attempt, error_kind=kind)
                 raise
             except Exception:
-                self.store.mark_sync("bennett", "error", "The Bennett connection could not be saved.", attempt=attempt)
+                self.store.mark_sync(
+                    "bennett", "error", "The Bennett connection could not be saved.",
+                    attempt=attempt, error_kind="unknown",
+                )
                 raise
 
     def seal_feed(self, url):
@@ -274,8 +279,24 @@ class Providers:
         zone = ZoneInfo(self.store.read_preferences()["timezone"])
         try:
             return self.bennett_events(zone, url)
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, OverflowError):
-            raise ProviderError("Bennett could not provide a calendar. Try again or use manual import.") from None
+        except httpx.HTTPStatusError as error:
+            error_kind, needs_sign_in, safe_message = classify_http_error(error)
+            raise ProviderError(safe_message, needs_sign_in=needs_sign_in, error_kind=error_kind) from None
+        except (httpx.TimeoutException, httpx.NetworkError, httpx.TransportError, OSError):
+            raise ProviderError(
+                "Could not reach Bennett. Your previous data is still available. Check your connection and try again.",
+                error_kind="unavailable",
+            ) from None
+        except (ValueError, KeyError, TypeError, OverflowError):
+            raise ProviderError(
+                "Bennett returned an invalid calendar. Check the export link or use manual import.",
+                error_kind="invalid_response",
+            ) from None
+        except httpx.HTTPError:
+            raise ProviderError(
+                "Bennett could not provide a calendar. Try again or use manual import.",
+                error_kind="unavailable",
+            ) from None
 
     def has_bennett_feed(self, connection):
         return bool(self.bennett_url or (connection and connection["token"].startswith("feed:")))
@@ -608,9 +629,9 @@ class Providers:
                     snapshot = desktop_request("mail", account=account,
                                                mail_from=(datetime.now(timezone.utc) - timedelta(days=30)).isoformat())
                 except DesktopOutlookError as error:
-                    raise ProviderError(str(error)) from None
+                    raise ProviderError(str(error), error_kind=error.error_kind) from None
                 if snapshot.get("account") != account or not isinstance(snapshot.get("messages"), list):
-                    raise ProviderError("Classic Outlook returned incomplete email headers.")
+                    raise ProviderError("Classic Outlook returned incomplete email headers.", error_kind="invalid_response")
                 return [_format_mail_header(item) for item in snapshot["messages"]]
 
             prior = self.store.sync_states().get(provider)

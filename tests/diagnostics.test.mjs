@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { api } from '../frontend/src/api.js'
 import { providerBadge, syncOutcome } from '../frontend/src/diagnostics.js'
 
 test('non-auth error_kind values never render "Sign-in issue"', () => {
@@ -103,4 +104,72 @@ test('syncOutcome returns explicit kinds and reports "up to date" only for succe
     }),
     { kind: 'error', error: 'Reconnect Google.' },
   )
+})
+
+test('providerBadge renders accurate Bennett connected-account diagnostics across states', () => {
+  const expected = [
+    ['needs_sign_in', 'auth', 'Bennett rejected the calendar subscription.', 'Sign in again', 'amber'],
+    ['error', 'rate_limit', 'Provider rate limit reached.', 'Rate limited', 'amber'],
+    ['error', 'unavailable', 'Could not reach Bennett.', 'Temporarily unavailable', 'rose'],
+    ['error', 'invalid_response', 'Bennett returned an invalid calendar.', 'Unexpected response', 'rose'],
+  ]
+  for (const [syncState, errorKind, errorText, label, color] of expected) {
+    assert.deepEqual(
+      providerBadge('bennett', {
+        connected: true, available: true, configured: true,
+        sync_state: syncState, error_kind: errorKind, error: errorText,
+      }),
+      [label, color, errorText],
+      `${syncState}/${errorKind}`,
+    )
+  }
+  assert.deepEqual(
+    providerBadge('bennett', {
+      connected: true, available: true, configured: true,
+      synced: '2027-01-02T01:00:00+00:00', sync_state: 'success',
+      error_kind: null, error: null,
+    }),
+    ['Connected', 'teal', ''],
+  )
+})
+
+test('api attaches X-Daymark-Error-Kind compatibly without altering status or message', async () => {
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => new Response(
+      JSON.stringify({ detail: 'Daymark could not connect to Classic Outlook.' }),
+      {
+        status: 409,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Daymark-Error-Kind': 'desktop_unavailable',
+        },
+      },
+    )
+    await assert.rejects(
+      () => api('/api/outlook/mail'),
+      err => {
+        assert.equal(err.message, 'Daymark could not connect to Classic Outlook.')
+        assert.equal(err.status, 409)
+        assert.equal(err.errorKind, 'desktop_unavailable')
+        return true
+      },
+    )
+
+    globalThis.fetch = async () => new Response(
+      JSON.stringify({ detail: 'Classic Outlook error.' }),
+      { status: 409, headers: { 'Content-Type': 'application/json' } },
+    )
+    await assert.rejects(
+      () => api('/api/outlook/mail'),
+      err => {
+        assert.equal(err.message, 'Classic Outlook error.')
+        assert.equal(err.status, 409)
+        assert.equal(err.errorKind, null)
+        return true
+      },
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
