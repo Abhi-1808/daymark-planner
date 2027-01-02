@@ -12,7 +12,9 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 
 Keep `.env` private. Keep the encryption key with any private database backup if you want to restore existing connections. If the key is lost, reconnect the providers with a new key. Desktop installations generate a local key for OAuth and calendar subscriptions. Students sign in through the relevant provider and grant consent. They do not need API keys or OAuth client secrets. A developer reviewing an unconfigured checkout can use the sample workspace and synthetic provider tests.
 
-For a reproducible, hash-locked web runtime, install from `requirements.lock` (`python -m pip install --require-hashes -r requirements.lock`). Desktop installs should use `requirements-desktop.lock`; developer/test installs should use `requirements-dev.lock`. These lock files pin exact versions with SHA-256 hashes. Regeneration commands are in the [testing guide](testing.md#dependency-auditing).
+For a reproducible, hash-locked web runtime (sufficient for core manual calendar/task planning and backup/restore, without Classic Outlook or Bennett browser sign-in), install from `requirements.lock` (`python -m pip install --require-hashes -r requirements.lock`). Desktop installs that need Classic Outlook COM or local Bennett browser capture should use `requirements-desktop.lock`; developer/test installs should use `requirements-dev.lock`. These lock files pin exact versions with SHA-256 hashes. Regeneration commands are in the [testing guide](testing.md#dependency-auditing).
+
+For an unconfigured source checkout (no `google-desktop-client.json` or `microsoft-desktop-client.json`), Daymark stores its SQLite database at `data/daymark.sqlite3` inside the repository. On Windows, `%LOCALAPPDATA%\Daymark\daymark.sqlite3` becomes the default only when desktop Google or Microsoft client metadata is present and `data/daymark.sqlite3` does not already exist (`backend/config.py`). Set `DAYMARK_DB` to isolate any pilot or test workspace explicitly.
 
 ## Google Calendar and Tasks
 

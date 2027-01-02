@@ -185,6 +185,12 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log
 Then open [http://localhost:8000](http://localhost:8000) in your browser and
 choose **Open calendar**. Stop the server with `Ctrl+C` in the terminal.
 
+For manual planning and backup/restore only (without Classic Outlook or Bennett
+browser capture), you can install `requirements.lock` instead of
+`requirements-desktop.lock` and skip `playwright install chromium`. Set
+`DAYMARK_DB` to a dedicated file path to keep an isolated workspace (otherwise
+an unconfigured source checkout writes to `data/daymark.sqlite3`).
+
 These steps run Daymark on your computer only. To open it from a phone, use
 the [private phone access guide](docs/setup.md#private-phone-access); do not
 expose the server to the public internet.
