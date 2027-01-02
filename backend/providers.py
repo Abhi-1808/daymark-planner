@@ -33,9 +33,56 @@ from .transfer import bounds, identity, parse_csv, parse_ics, text_value
 
 
 class ProviderError(Exception):
-    def __init__(self, message, needs_sign_in=False):
+    def __init__(self, message, needs_sign_in=False, error_kind=None):
         super().__init__(message)
         self.needs_sign_in = needs_sign_in
+        self.error_kind = error_kind if error_kind is not None else ("auth" if needs_sign_in else None)
+
+
+RATE_LIMIT_REASONS = frozenset({
+    "rateLimitExceeded",
+    "userRateLimitExceeded",
+    "dailyLimitExceeded",
+    "quotaExceeded",
+    "TooManyRequests",
+    "activityLimitExceeded",
+})
+
+
+def is_rate_limit_error(error):
+    """Detect HTTP 429 or structured quota/rate-limit error bodies."""
+    response = getattr(error, "response", None)
+    if response is None:
+        return False
+    if response.status_code == 429:
+        return True
+    if response.status_code != 403:
+        return False
+    try:
+        payload = response.json() or {}
+    except (ValueError, AttributeError, TypeError):
+        return False
+    detail = payload.get("error") if isinstance(payload, dict) else None
+    if isinstance(detail, dict):
+        code = detail.get("code")
+        if code in RATE_LIMIT_REASONS or detail.get("status") == "RESOURCE_EXHAUSTED":
+            return True
+        errors = detail.get("errors")
+        if isinstance(errors, list):
+            return any(isinstance(item, dict) and item.get("reason") in RATE_LIMIT_REASONS for item in errors)
+    return isinstance(detail, str) and detail in RATE_LIMIT_REASONS
+
+
+def classify_http_error(error):
+    """Return (error_kind, needs_sign_in, safe_message) from structured HTTP status/body."""
+    if is_resource_auth_failure(error):
+        return ("auth", True, "Provider authorization failed. Reconnect the account to continue syncing.")
+    if is_rate_limit_error(error):
+        return ("rate_limit", False, "Provider rate limit reached. Your previous data is still available. Try again shortly.")
+    response = getattr(error, "response", None)
+    if response is not None and 500 <= response.status_code <= 599:
+        return ("unavailable", False, "The provider is temporarily unavailable. Your previous data is still available. Try again later.")
+    return ("unknown", False, "Sync failed. Your previous data is still available. Check the connection and try again.")
 
 
 def is_auth_failure(error):
@@ -285,16 +332,16 @@ class Providers:
         try:
             snapshot = desktop_request("read", account=requested, start=start.isoformat(), end=end.isoformat())
         except DesktopOutlookError as error:
-            raise ProviderError(str(error)) from None
+            raise ProviderError(str(error), error_kind=error.error_kind) from None
         account = bennett_address(snapshot.get("account"))
         events, tasks = snapshot.get("events"), snapshot.get("tasks")
         if not account or (requested and account != requested) or not isinstance(events, list) or (
                 tasks is not None and not isinstance(tasks, list)):
-            raise ProviderError("Classic Outlook returned an incomplete or different account snapshot.")
+            raise ProviderError("Classic Outlook returned an incomplete or different account snapshot.", error_kind="invalid_response")
         feeds = {"outlook": {}}
         for event in events:
             if not isinstance(event, dict) or not event.get("id"):
-                raise ProviderError("Classic Outlook returned an appointment without an identifier.")
+                raise ProviderError("Classic Outlook returned an appointment without an identifier.", error_kind="invalid_response")
             if event.get("isCancelled"):
                 continue
             first, last = (event["localStart"], event["localEnd"]) if event.get("isAllDay") else (
@@ -307,7 +354,7 @@ class Providers:
             feeds["outlook-tasks"] = {}
             for task in tasks:
                 if not isinstance(task, dict) or not task.get("id"):
-                    raise ProviderError("Classic Outlook returned a task without an identifier.")
+                    raise ProviderError("Classic Outlook returned a task without an identifier.", error_kind="invalid_response")
                 feeds["outlook-tasks"][identity("classic", account, task["id"])] = Record(
                     kind="task", title=text_value(task.get("title"), 200) or "Untitled task",
                     due=task.get("due"), done=bool(task.get("done")),
@@ -653,6 +700,7 @@ class Providers:
             encrypted = connection["token"]
             updated_token = encrypted
             safe_error = None
+            error_kind = None
             needs_sign_in = False
             if attempt is None:
                 attempt = self.store.begin_sync(provider, expected_token=encrypted)
@@ -716,25 +764,29 @@ class Providers:
             except ProviderError as error:
                 safe_error = str(error)
                 needs_sign_in = bool(getattr(error, "needs_sign_in", False))
+                error_kind = getattr(error, "error_kind", None) or ("auth" if needs_sign_in else "unknown")
             except httpx.HTTPStatusError as error:
-                # The renewed token is still rejected: the grant no longer authorizes
-                # these scopes, so pause automatic retries until the user reconnects.
-                safe_error = ("Provider authorization failed. Reconnect the account to continue syncing."
-                              if is_resource_auth_failure(error)
-                              else "Sync failed. Your previous data is still available. Check the connection and try again.")
-                needs_sign_in = is_resource_auth_failure(error)
-            except (httpx.HTTPError, KeyError, ValueError, InvalidToken, TypeError, AttributeError, OverflowError, OSError):
+                error_kind, needs_sign_in, safe_error = classify_http_error(error)
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.TransportError, OSError):
+                error_kind = "unavailable"
+                safe_error = "Could not reach the provider. Your previous data is still available. Check your connection and try again."
+            except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+                error_kind = "invalid_response"
+                safe_error = "Provider returned an unexpected response. Your previous data is still available. Try again later."
+            except InvalidToken:
+                error_kind = "unknown"
                 safe_error = "Sync failed. Your previous data is still available. Check the connection and try again."
             except Exception:
-                self.store.mark_sync(provider, "error", "Unexpected error while refreshing.", attempt=attempt)
+                self.store.mark_sync(provider, "error", "Unexpected error while refreshing.", attempt=attempt, error_kind="unknown")
                 raise
             now = datetime.now(timezone.utc).isoformat()
             state = "success" if not safe_error else ("needs_sign_in" if needs_sign_in else "error")
             try:
                 self.store.finish_sync(provider, encrypted, updated_token, feeds if not safe_error else {},
-                                       now if not safe_error else None, safe_error, state=state, attempt=attempt)
+                                       now if not safe_error else None, safe_error, state=state,
+                                       attempt=attempt, error_kind=error_kind)
             except Exception:
-                self.store.mark_sync(provider, "error", "The refresh could not be saved.", attempt=attempt)
+                self.store.mark_sync(provider, "error", "The refresh could not be saved.", attempt=attempt, error_kind="unknown")
                 raise
 
     def bennett_events(self, zone, url):
@@ -750,16 +802,16 @@ class Providers:
                     raise ProviderError("Bennett needs a new calendar subscription. Sign in to Bennett again.", needs_sign_in=True)
             response.raise_for_status()
             if "text/html" in response.headers.get("content-type", "").lower():
-                raise ProviderError("Bennett returned a web page instead of a calendar. Refresh or reconnect Bennett.")
+                raise ProviderError("Bennett returned a web page instead of a calendar. Refresh or reconnect Bennett.", error_kind="invalid_response")
             payload = bytearray()
             for chunk in response.iter_bytes():
                 payload.extend(chunk)
                 if len(payload) > 2_000_000:
-                    raise ProviderError("The Bennett calendar exceeds 2 MB.")
+                    raise ProviderError("The Bennett calendar exceeds 2 MB.", error_kind="invalid_response")
         raw = bytes(payload)
         head = raw[:512].removeprefix(b"\xef\xbb\xbf").lstrip().lower()
         if head.startswith((b"<!doctype html", b"<html", b"<head", b"<body")):
-            raise ProviderError("Bennett returned a web page instead of a calendar. Refresh or reconnect Bennett.")
+            raise ProviderError("Bennett returned a web page instead of a calendar. Refresh or reconnect Bennett.", error_kind="invalid_response")
         return parse_ics(raw, zone, "bennett-lms")
 
     @staticmethod
@@ -771,13 +823,13 @@ class Providers:
             response.raise_for_status()
             payload = response.json()
             if str(response.request.url) in seen:
-                raise ProviderError("Provider repeated a page. Your previous data is still available.")
+                raise ProviderError("Provider repeated a page. Your previous data is still available.", error_kind="invalid_response")
             seen.add(str(response.request.url))
             if (not isinstance(payload, dict) or "error" in payload
                     or (expected_kind is not None and "kind" in payload and payload["kind"] != expected_kind)
                     or (item_key not in payload and (expected_kind is None or payload.get("kind") != expected_kind))
                     or not isinstance(payload.get(item_key, []), list)):
-                raise ProviderError("Provider returned an incomplete list. Your previous data is still available.")
+                raise ProviderError("Provider returned an incomplete list. Your previous data is still available.", error_kind="invalid_response")
             yield from payload.get(item_key, [])
             # Microsoft Graph @odata.nextLink terminates only when absent or JSON null;
             # any other non-URL value (including "") fails closed.

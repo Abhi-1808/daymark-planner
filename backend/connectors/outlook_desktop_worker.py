@@ -16,7 +16,12 @@ DELIVERY_TIME = "http://schemas.microsoft.com/mapi/proptag/0x0E060040"
 
 
 class DesktopUnavailable(RuntimeError):
-    pass
+    def __init__(self, message, error_kind="invalid_response"):
+        super().__init__(message)
+        self.error_kind = error_kind
+
+
+MK_E_UNAVAILABLE = -2147221021  # 0x800401E3: COM object not running / registered in ROT
 
 
 def bennett_address(value):
@@ -39,8 +44,16 @@ def select_account(session, requested=""):
         address = bennett_address(account.SmtpAddress)
         if address and (not requested or address == requested):
             matches.append((address, account))
-    if len(matches) != 1:
-        raise DesktopUnavailable("Open Classic Outlook with your Bennett account. If several Bennett accounts are present, enter the exact Bennett email in Daymark.")
+    if len(matches) == 0:
+        raise DesktopUnavailable(
+            "No matching Bennett account was found in Classic Outlook. Open Classic Outlook with your Bennett account and try again.",
+            error_kind="desktop_unavailable",
+        )
+    if len(matches) > 1:
+        raise DesktopUnavailable(
+            "Multiple Bennett accounts are open in Classic Outlook. Enter the exact Bennett email address in Daymark.",
+            error_kind="desktop_unavailable",
+        )
     return matches[0]
 
 
@@ -160,7 +173,7 @@ def handle_request(application, request, format_date):
 def main():
     try:
         if sys.platform != "win32":
-            raise DesktopUnavailable("Classic Outlook syncing requires Windows.")
+            raise DesktopUnavailable("Classic Outlook syncing requires Windows.", error_kind="desktop_unavailable")
         import pythoncom
         import win32api
         import win32com.client
@@ -171,18 +184,26 @@ def main():
                     + " " + win32api.GetTimeFormat(0x0400, 0x0002, value, None))
         pythoncom.CoInitialize()
         try:
-            application = win32com.client.GetActiveObject("Outlook.Application")
+            try:
+                application = win32com.client.GetActiveObject("Outlook.Application")
+            except pythoncom.com_error as error:
+                if getattr(error, "hresult", None) == MK_E_UNAVAILABLE:
+                    raise DesktopUnavailable(
+                        "Daymark could not connect to Classic Outlook. Open Classic Outlook with the intended account, wait for it to finish starting, and retry.",
+                        error_kind="desktop_unavailable",
+                    ) from None
+                raise
             result = handle_request(application, request, format_date)
             del application
         finally:
             pythoncom.CoUninitialize()
         print(json.dumps(result, ensure_ascii=True))
     except DesktopUnavailable as error:
-        print(json.dumps({"error": str(error)})); return 1
+        print(json.dumps({"error": str(error), "error_kind": error.error_kind})); return 1
     except ImportError:
-        print(json.dumps({"error": "Install Daymark's desktop requirements to enable Classic Outlook."})); return 1
+        print(json.dumps({"error": "Install Daymark's desktop requirements to enable Classic Outlook.", "error_kind": "desktop_unavailable"})); return 1
     except Exception:
-        print(json.dumps({"error": "Classic Outlook could not be read. Open Classic Outlook with your Bennett account and check for an Outlook permission prompt."}))
+        print(json.dumps({"error": "Classic Outlook could not be read. Open Classic Outlook with your Bennett account and check for an Outlook permission prompt.", "error_kind": "desktop_unavailable"}))
         return 1
     return 0
 

@@ -210,6 +210,7 @@ def create_app(config=None, transport=None):
                 "available": available, "configured": configured, "connected": connected, "synced": synced, "error": error,
                 "state": "failed" if error else "ready" if synced else "importing" if connected else "disconnected",
                 "sync_state": sync.get("state", "idle"), "sync_error": sync.get("error"),
+                "error_kind": sync.get("error_kind"),
                 "last_started": sync.get("last_started"), "last_finished": sync.get("last_finished"),
                 "last_success": sync.get("last_success"),
                 "imported": sync.get("imported", 0), "updated": sync.get("updated", 0),
@@ -533,6 +534,7 @@ def create_app(config=None, transport=None):
         sources = [{
             "name": name, "sync_state": states.get(name, {}).get("state", "idle"),
             "error": states.get(name, {}).get("error"),
+            "error_kind": states.get(name, {}).get("error_kind"),
             "last_started": states.get(name, {}).get("last_started"),
             "last_finished": states.get(name, {}).get("last_finished"),
             "last_success": states.get(name, {}).get("last_success"),

@@ -35,7 +35,7 @@ def school_import(provider, cancelled):
     from playwright.sync_api import Error, sync_playwright
 
     if cancelled.is_set():
-        raise ProviderError("Sign-in canceled. No changes were made.")
+        raise ProviderError("Sign-in canceled. No changes were made.", error_kind="canceled")
     try:
         with sync_playwright() as playwright:
             chromium = playwright.chromium
@@ -49,7 +49,7 @@ def school_import(provider, cancelled):
                 page = browser.new_page(accept_downloads=False, timezone_id="Asia/Kolkata")
                 page.set_default_timeout(12000)
                 if cancelled.is_set():
-                    raise ProviderError("Sign-in canceled. No changes were made.")
+                    raise ProviderError("Sign-in canceled. No changes were made.", error_kind="canceled")
                 page.goto(BENNETT if provider == "bennett" else CAMU, wait_until="commit", timeout=30000)
                 if provider == "camu":
                     captured = wait_for_camu_session(page, cancelled)
@@ -72,7 +72,7 @@ def wait_for_export(page, provider, cancelled):
     opened = False
     while time.monotonic() < deadline and not cancelled.is_set():
         if page.is_closed():
-            raise ProviderError("Sign-in window closed. No changes were made.")
+            raise ProviderError("Sign-in window closed. No changes were made.", error_kind="canceled")
         url = urlsplit(page.url)
         if provider == "bennett" and (url.scheme, url.netloc) == ("https", "lms.bennett.edu.in"):
             if url.path == "/calendar/export.php":
@@ -81,7 +81,7 @@ def wait_for_export(page, provider, cancelled):
                     link = read_moodle_export(page)
                     if link:
                         if cancelled.is_set():
-                            raise ProviderError("Sign-in canceled. No changes were made.")
+                            raise ProviderError("Sign-in canceled. No changes were made.", error_kind="canceled")
                         return link
                     if page.locator('[name="generateurl"]').is_visible():
                         return moodle_export(page, cancelled)
@@ -92,7 +92,7 @@ def wait_for_export(page, provider, cancelled):
                 opened = True
                 page.goto(BENNETT, wait_until="commit")
         page.wait_for_timeout(400)
-    raise ProviderError("Sign-in canceled or timed out. Please try again.")
+    raise ProviderError("Sign-in canceled or timed out. Please try again.", error_kind="canceled")
 
 
 def wait_for_camu_session(page, cancelled):
@@ -101,7 +101,7 @@ def wait_for_camu_session(page, cancelled):
     deadline = time.monotonic() + SIGN_IN_SECONDS
     while time.monotonic() < deadline and not cancelled.is_set():
         if page.is_closed():
-            raise ProviderError("Sign-in window closed. No changes were made.")
+            raise ProviderError("Sign-in window closed. No changes were made.", error_kind="canceled")
         for portal_page in page.context.pages:
             try:
                 parsed = urlsplit(portal_page.url)
@@ -121,7 +121,7 @@ def wait_for_camu_session(page, cancelled):
             except Error:
                 continue
         page.wait_for_timeout(400)
-    raise ProviderError("Sign-in canceled or timed out. Please try again.")
+    raise ProviderError("Sign-in canceled or timed out. Please try again.", error_kind="canceled")
 
 
 def read_moodle_export(page):
@@ -166,7 +166,7 @@ def moodle_export(page, cancelled=None):
 
     def check_cancelled():
         if cancelled is not None and cancelled.is_set():
-            raise ProviderError("Sign-in canceled. No changes were made.")
+            raise ProviderError("Sign-in canceled. No changes were made.", error_kind="canceled")
 
     check_cancelled()
     if link := read_moodle_export(page):
@@ -204,7 +204,7 @@ def moodle_export(page, cancelled=None):
     for _ in range(25):
         check_cancelled()
         if page.is_closed():
-            raise ProviderError("Sign-in window closed. No changes were made.")
+            raise ProviderError("Sign-in window closed. No changes were made.", error_kind="canceled")
         try:
             link = read_moodle_export(page)
         except Error:

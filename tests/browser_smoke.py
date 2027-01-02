@@ -521,7 +521,7 @@ def school_outlook_timetable(browser, url):
     def sync(route):
         assert route.request.method == "POST"
         calls["sync"] += 1
-        route.fulfill(json={"totals": totals})
+        route.fulfill(json={"sync_state": "success", "totals": totals})
 
     page.route("**/api/workspace", workspace)
     page.route("**/api/connections/microsoft/start?onboarding=true", start)
@@ -567,7 +567,7 @@ def classic_outlook(browser, url):
         assert route.request.method == "POST"
         assert route.request.post_data_json == {"account": ""}
         connected = True
-        route.fulfill(json={"totals": totals})
+        route.fulfill(json={"sync_state": "success", "totals": totals})
 
     page.route("**/api/workspace", workspace)
     page.route("**/api/connections/microsoft/desktop", connect)
@@ -1325,6 +1325,103 @@ def multi_week_import_lifecycle(browser, fmt):
             fresh.close()
 
 
+def sync_diagnostics_ui(browser, url):
+    """#25: verify rendered Settings badges, messages, and non-success styling for syncOutcome()."""
+    context = browser.new_context(viewport={"width": 1366, "height": 900})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    responses = [
+        {"sync_state": "running"},
+        {"sync_state": "idle"},
+        {"sync_state": "error", "error_kind": "desktop_unavailable", "error": "Daymark could not connect to Classic Outlook."},
+        {"sync_state": "success"},
+    ]
+    step = {"i": 0}
+
+    def workspace(route):
+        route.fulfill(json={
+            "records": [],
+            "preferences": {"name": "Student", "timezone": "Asia/Kolkata", "day_start": 8, "day_end": 21, "buffer": 10},
+            "dismissed": [],
+            "revision": "0" * 64,
+            "protected": False,
+            "can_restore": False,
+            "outlook_mail": False,
+            "connections": {
+                "google": {
+                    "available": True, "configured": True, "connected": True,
+                    "synced": "2027-01-01T10:00:00+00:00", "state": "ready",
+                    "sync_state": "error", "error_kind": "desktop_unavailable",
+                    "error": "Daymark could not connect to Classic Outlook.",
+                    "totals": {"event": 1, "task": 0}, "counts": {},
+                },
+                "microsoft": {
+                    "available": True, "configured": True, "connected": True,
+                    "synced": "2027-01-01T10:00:00+00:00", "state": "failed",
+                    "sync_state": "error", "error_kind": "future_unknown_kind",
+                    "error": "Temporary issue.",
+                    "totals": {"event": 0, "task": 0}, "counts": {},
+                },
+                "bennett": {"available": False, "configured": False, "connected": False, "browser": False, "sync_state": "idle"},
+                "camu": {"available": False, "configured": False, "connected": False, "sync_state": "idle"},
+            },
+        })
+
+    def sync(route):
+        body = responses[step["i"]]
+        step["i"] += 1
+        route.fulfill(json=body)
+
+    page.route("**/api/workspace", workspace)
+    page.route("**/api/connections/google/sync", sync)
+    try:
+        page.goto(f"{url}#settings")
+        open_btn = page.get_by_role("button", name="Open calendar")
+        settings_link = page.get_by_role("link", name="Settings", exact=True)
+        open_btn.or_(settings_link).first.wait_for()
+        if open_btn.is_visible():
+            open_btn.click()
+        settings_link.click()
+        expect(page.get_by_text("Unavailable here", exact=True)).to_be_visible()
+        expect(page.get_by_text("Sync error", exact=True)).to_be_visible()
+        expect(page.get_by_text("Sign-in issue", exact=False)).to_have_count(0)
+
+        sync_btn = page.get_by_role("button", name="Sync now — Google Calendar and Tasks")
+
+        # 1. running -> neutral muted styling, never "up to date" or .status-text
+        sync_btn.click()
+        msg_running = page.get_by_text("Google Calendar and Tasks refresh is still running.", exact=True)
+        expect(msg_running).to_be_visible()
+        assert "status-text" not in (msg_running.get_attribute("class") or "")
+        assert "muted" in (msg_running.get_attribute("class") or "")
+        expect(page.get_by_text("up to date", exact=False)).to_have_count(0)
+
+        # 2. incomplete (idle) -> warning-panel styling, never "up to date" or .status-text
+        sync_btn.click()
+        msg_inc = page.get_by_text("Google Calendar and Tasks refresh did not complete. Showing your last saved schedule.", exact=True)
+        expect(msg_inc).to_be_visible()
+        assert "warning-panel" in (msg_inc.get_attribute("class") or "")
+        assert "status-text" not in (msg_inc.get_attribute("class") or "")
+        expect(page.get_by_text("up to date", exact=False)).to_have_count(0)
+
+        # 3. error -> error-msg styling, never "up to date"
+        sync_btn.click()
+        err_msg = page.locator('div.space-top[role="status"] .error-msg')
+        expect(err_msg).to_be_visible()
+        expect(err_msg).to_contain_text("Daymark could not connect to Classic Outlook.")
+        expect(page.get_by_text("up to date", exact=False)).to_have_count(0)
+
+        # 4. success -> .status-text styling and "up to date"
+        sync_btn.click()
+        msg_ok = page.get_by_text("Google Calendar and Tasks is up to date.", exact=True)
+        expect(msg_ok).to_be_visible()
+        assert "status-text" in (msg_ok.get_attribute("class") or "")
+        assert not errors, errors
+    finally:
+        context.close()
+
+
 def main():
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         raise SystemExit("Build the frontend before running the browser smoke test.")
@@ -1348,6 +1445,8 @@ def main():
                 school_outlook_timetable(browser, url)
             with serve() as url:
                 classic_outlook(browser, url)
+            with serve() as url:
+                sync_diagnostics_ui(browser, url)
             password = secrets.token_urlsafe(24)
             with serve(password) as url:
                 for width, height in [(1366, 900), (820, 1180), (390, 844)]:
