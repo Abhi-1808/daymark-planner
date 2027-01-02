@@ -8,6 +8,7 @@ export async function api(path, { method = 'GET', payload, file, signal } = {}) 
   if (!response.ok) {
     const error = new Error(result?.detail || `Daymark returned HTTP ${response.status}.`)
     error.status = response.status
+    error.errorKind = response.headers?.get('X-Daymark-Error-Kind') || null
     throw error
   }
   return result

@@ -476,7 +476,8 @@ def create_app(config=None, transport=None):
             try:
                 providers.save_bennett_feed(body.subscription_url, session=session)
             except ProviderError as error:
-                raise HTTPException(422, str(error)) from None
+                headers = {"X-Daymark-Error-Kind": error.error_kind} if error.error_kind else None
+                raise HTTPException(422, str(error), headers=headers) from None
             return {"url": None}
         if provider == "camu" and not cfg.camu_file:
             raise HTTPException(503, CAMU_DISABLED_MESSAGE)
@@ -562,7 +563,8 @@ def create_app(config=None, transport=None):
         try:
             return providers.microsoft_mail()
         except ProviderError as error:
-            raise HTTPException(409, str(error)) from None
+            headers = {"X-Daymark-Error-Kind": error.error_kind} if error.error_kind else None
+            raise HTTPException(409, str(error), headers=headers) from None
         except (httpx.HTTPError, KeyError, ValueError, InvalidToken):
             raise HTTPException(502, "Could not read Outlook headers. Check consent and reconnect.") from None
 
