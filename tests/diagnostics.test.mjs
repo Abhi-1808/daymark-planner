@@ -11,6 +11,7 @@ test('non-auth error_kind values never render "Sign-in issue"', () => {
     ['desktop_unavailable', 'Unavailable here', 'amber'],
     ['canceled', 'Sign-in canceled', 'amber'],
     ['unknown', 'Sync error', 'rose'],
+    ['unrecognized_future_kind', 'Sync error', 'rose'],
     [undefined, 'Sync error', 'rose'],
     [null, 'Sync error', 'rose'],
   ]
@@ -73,26 +74,26 @@ test('MyCamu unavailable suppresses sync error badge cleanly', () => {
   )
 })
 
-test('syncOutcome reports "up to date" only for completed success', () => {
+test('syncOutcome returns explicit kinds and reports "up to date" only for success', () => {
   assert.deepEqual(syncOutcome('Google Calendar and Tasks', { sync_state: 'success' }), {
-    ok: true,
+    kind: 'success',
     status: 'Google Calendar and Tasks is up to date.',
   })
   assert.deepEqual(syncOutcome('Google Calendar and Tasks', { sync_state: 'running' }), {
-    ok: true,
+    kind: 'running',
     status: 'Google Calendar and Tasks refresh is still running.',
   })
   assert.deepEqual(syncOutcome('Google Calendar and Tasks', { sync_state: 'idle' }), {
-    ok: true,
+    kind: 'incomplete',
     status: 'Google Calendar and Tasks refresh did not complete. Showing your last saved schedule.',
   })
   assert.deepEqual(
     syncOutcome('Microsoft Outlook', {
       sync_state: 'error',
-      error: 'Classic Outlook is not open.',
-      error_kind: 'desktop_closed',
+      error: 'Daymark could not connect to Classic Outlook.',
+      error_kind: 'desktop_unavailable',
     }),
-    { ok: false, error: 'Classic Outlook is not open.' },
+    { kind: 'error', error: 'Daymark could not connect to Classic Outlook.' },
   )
   assert.deepEqual(
     syncOutcome('Google Calendar and Tasks', {
@@ -100,6 +101,6 @@ test('syncOutcome reports "up to date" only for completed success', () => {
       error: 'Reconnect Google.',
       error_kind: 'auth',
     }),
-    { ok: false, error: 'Reconnect Google.' },
+    { kind: 'error', error: 'Reconnect Google.' },
   )
 })

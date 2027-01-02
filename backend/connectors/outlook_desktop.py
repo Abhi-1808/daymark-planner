@@ -71,7 +71,8 @@ def desktop_request(action, *, account="", runner=subprocess.run, **arguments):
     if result.returncode or "error" in data:
         message = data.get("error")
         allowed = ("Classic Outlook", "Open Classic Outlook", "Choose a Bennett", "Install Daymark", "The Outlook",
-                   "Outlook returned", "Choose a bounded", "Unsupported Outlook")
+                   "Outlook returned", "Choose a bounded", "Unsupported Outlook",
+                   "No matching Bennett", "Multiple Bennett", "Daymark could not connect to Classic Outlook")
         raw_kind = data.get("error_kind")
         kind = raw_kind if isinstance(raw_kind, str) and raw_kind in ALLOWED_ERROR_KINDS else "unknown"
         raise DesktopOutlookError(

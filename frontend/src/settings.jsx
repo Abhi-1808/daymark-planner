@@ -26,6 +26,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
   const [mail, setMail] = useState(null)
   const [prefs, setPrefs] = useState(workspace.preferences)
   const [status, setStatus] = useState('')
+  const [notice, setNotice] = useState(null)
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(null)
   const [purgeOpen, setPurgeOpen] = useState(false)
@@ -41,6 +42,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
     setBusy(label)
     setError('')
     setStatus('')
+    setNotice(null)
     try { await action() } catch (cause) { setError(cause.message) } finally { setBusy('') }
   }
   function bind(key) {
@@ -101,7 +103,7 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
       </div>
       <p className="small muted space-top">Alerts for marked events and tasks appear while Daymark is open.</p>
     </section>
-    {(error || status) && <div className="space-top" role="status"><ErrorText error={error} />{status && <p className="status-text">{status}</p>}</div>}
+    {(error || status || notice) && <div className="space-top" role="status"><ErrorText error={error} />{status && <p className="status-text">{status}</p>}{notice && <p className={notice.kind === 'incomplete' ? 'warning-panel' : 'small muted'}>{notice.text}</p>}</div>}
     <section className="panel inset space-top">
       <SectionTitle title="Connected accounts" action={canEdit ? 'Refresh status' : undefined} onAction={() => refresh().catch(cause => notify(cause.message))} />
       <button className="button secondary" onClick={() => openOnboarding()}>Bring in your schedule</button>
@@ -134,8 +136,9 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
               <button className="button secondary" aria-label={`Sync now — ${name}`} disabled={!canEdit || !!busy || !state.available} onClick={() => run(provider, async () => {
                 const res = await request(`/api/connections/${provider}/sync`, { method: 'POST' })
                 const outcome = syncOutcome(name, res)
-                if (!outcome.ok) throw new Error(outcome.error)
-                setStatus(outcome.status)
+                if (outcome.kind === 'error') throw new Error(outcome.error)
+                if (outcome.kind === 'success') setStatus(outcome.status)
+                else setNotice({ kind: outcome.kind, text: outcome.status })
               })}><RefreshCw size={15} /> {busy === provider ? 'Syncing…' : 'Sync now'}</button>
               {(provider === 'microsoft' || isGoogle) && <button className="text-button" disabled={!canEdit || !!busy || !(isGoogle ? state.available : state.graph_available ?? state.available)}
                 onClick={() => run(provider, () => toggleConnection(provider))}>Reconnect {isGoogle ? 'Google' : 'Microsoft'}</button>}
@@ -157,8 +160,9 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
               onSync={() => run('school-outlook', async () => {
                 const response = await request('/api/connections/microsoft/sync', { method: 'POST' })
                 const outcome = syncOutcome('Outlook', response)
-                if (!outcome.ok) throw new Error(outcome.error)
-                setStatus(response.sync_state === 'success' ? `Outlook refreshed. ${importSummary(response.totals)}` : outcome.status)
+                if (outcome.kind === 'error') throw new Error(outcome.error)
+                if (outcome.kind === 'success') setStatus(`Outlook refreshed. ${importSummary(response.totals)}`)
+                else setNotice({ kind: outcome.kind, text: outcome.status })
               })} />
           </div>}
         </div>

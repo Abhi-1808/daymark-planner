@@ -227,20 +227,55 @@ class ConnectorErrorDiagnosticsTests(unittest.TestCase):
             self.assertEqual(ctx2.exception.error_kind, "unknown")
             self.assertNotIn("secret", str(ctx2.exception))
 
-        # Legacy DB without error_kind migrates cleanly and exposes error_kind in API.
+        # Legacy DB containing records, a connection, and non-null sync timestamps survives migration unchanged.
         legacy_db = Path(self.temp.name) / "legacy.sqlite3"
         con = sqlite3.connect(legacy_db)
+        con.execute("""
+            CREATE TABLE records (
+                id TEXT PRIMARY KEY, source TEXT NOT NULL, external_id TEXT,
+                payload TEXT NOT NULL, modified INTEGER NOT NULL,
+                UNIQUE(source, external_id)
+            )
+        """)
+        con.execute("""
+            CREATE TABLE connections (
+                provider TEXT PRIMARY KEY, token TEXT NOT NULL, synced TEXT, error TEXT
+            )
+        """)
         con.execute("""
             CREATE TABLE sync_state (
                 provider TEXT PRIMARY KEY, state TEXT NOT NULL, error TEXT,
                 last_started TEXT, last_finished TEXT, last_success TEXT
             )
         """)
-        con.execute("INSERT INTO sync_state VALUES ('google', 'error', 'Old error', NULL, NULL, NULL)")
+        con.execute(
+            "INSERT INTO records VALUES ('rec-1', 'manual', NULL, ?, 1700000000000000001)",
+            (json.dumps({"kind": "task", "title": "Legacy Kept"}),),
+        )
+        con.execute("INSERT INTO connections VALUES ('google', 'legacy-tok', '2026-12-31T10:00:00+00:00', NULL)")
+        con.execute(
+            "INSERT INTO sync_state VALUES ('google', 'error', 'Old error', "
+            "'2026-12-31T10:00:00+00:00', '2026-12-31T10:01:00+00:00', '2026-12-31T09:00:00+00:00')"
+        )
         con.commit()
         con.close()
 
         cfg = self.make_config("legacy.sqlite3")
+        # Running init()/migrate() twice must succeed and keep existing data intact.
+        legacy_store = Store(cfg.db)
+        legacy_store.init()
+        legacy_store.init()
+        snap = legacy_store.snapshot(with_connections=True)
+        self.assertEqual([r["title"] for r in snap["records"]], ["Legacy Kept"])
+        self.assertEqual(snap["connections"]["google"]["synced"], "2026-12-31T10:00:00+00:00")
+        migrated_sync = legacy_store.sync_states()["google"]
+        self.assertEqual(migrated_sync["state"], "error")
+        self.assertEqual(migrated_sync["error"], "Old error")
+        self.assertEqual(migrated_sync["last_started"], "2026-12-31T10:00:00+00:00")
+        self.assertEqual(migrated_sync["last_finished"], "2026-12-31T10:01:00+00:00")
+        self.assertEqual(migrated_sync["last_success"], "2026-12-31T09:00:00+00:00")
+        self.assertIsNone(migrated_sync["error_kind"])
+
         with TestClient(create_app(cfg), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
             ws = client.get("/api/workspace")
             self.assertEqual(ws.status_code, 200)
@@ -251,21 +286,114 @@ class ConnectorErrorDiagnosticsTests(unittest.TestCase):
             self.assertIn("error_kind", g)
             self.assertIsNone(g["error_kind"])
 
-    def test_restore_sync_state_preserves_error_kind(self):
+    def test_select_account_and_mk_e_unavailable_synthetic(self):
+        """Synthetic unit tests for Classic Outlook worker account selection and COM HRESULT mapping."""
+        from types import SimpleNamespace
+        from backend.connectors import outlook_desktop_worker as worker
+
+        def fake_session(addresses):
+            return SimpleNamespace(Accounts=[SimpleNamespace(SmtpAddress=a) for a in addresses])
+
+        # 1. Zero matching accounts -> desktop_unavailable (not desktop_closed)
+        with self.assertRaises(worker.DesktopUnavailable) as zctx:
+            worker.select_account(fake_session(["user@other.example"]), "")
+        self.assertEqual(zctx.exception.error_kind, "desktop_unavailable")
+        self.assertIn("No matching Bennett account", str(zctx.exception))
+
+        # 2. Multiple matching accounts without explicit selection -> desktop_unavailable
+        with self.assertRaises(worker.DesktopUnavailable) as mctx:
+            worker.select_account(fake_session(["a@bennett.edu.in", "b@bennett.edu.in"]), "")
+        self.assertEqual(mctx.exception.error_kind, "desktop_unavailable")
+        self.assertIn("Multiple Bennett accounts", str(mctx.exception))
+
+        # 3. Single matching account (and disambiguated selection) succeeds
+        addr, _ = worker.select_account(fake_session(["a@bennett.edu.in", "b@bennett.edu.in"]), "b@bennett.edu.in")
+        self.assertEqual(addr, "b@bennett.edu.in")
+
+        # 4. Synthetic MK_E_UNAVAILABLE COM error maps to desktop_unavailable with non-conclusive message
+        import io
+        import sys
+        import types
+
+        class FakeComError(Exception):
+            def __init__(self, hresult):
+                super().__init__("synthetic COM failure")
+                self.hresult = hresult
+
+        fake_pythoncom = types.ModuleType("pythoncom")
+        fake_pythoncom.com_error = FakeComError
+        fake_pythoncom.CoInitialize = lambda: None
+        fake_pythoncom.CoUninitialize = lambda: None
+        fake_win32api = types.ModuleType("win32api")
+        fake_win32com = types.ModuleType("win32com")
+        fake_win32com_client = types.ModuleType("win32com.client")
+
+        def raise_mk_e_unavailable(_prog_id):
+            raise FakeComError(worker.MK_E_UNAVAILABLE)
+
+        fake_win32com_client.GetActiveObject = raise_mk_e_unavailable
+        fake_win32com.client = fake_win32com_client
+
+        stdout_buf = io.StringIO()
+        with patch.object(worker.sys, "platform", "win32"), \
+             patch.dict(sys.modules, {
+                 "pythoncom": fake_pythoncom,
+                 "win32api": fake_win32api,
+                 "win32com": fake_win32com,
+                 "win32com.client": fake_win32com_client,
+             }), \
+             patch.object(sys, "stdin", io.StringIO(json.dumps({"action": "read"}))), \
+             patch.object(sys, "stdout", stdout_buf):
+            rc = worker.main()
+        self.assertEqual(rc, 1)
+        payload = json.loads(stdout_buf.getvalue())
+        self.assertEqual(payload["error_kind"], "desktop_unavailable")
+        self.assertEqual(
+            payload["error"],
+            "Daymark could not connect to Classic Outlook. Open Classic Outlook with the intended account, wait for it to finish starting, and retry.",
+        )
+
+    def test_stale_attempt_cannot_overwrite_newer_success_and_restore_preserves_full_state(self):
         cfg = self.make_config("restore-kind.sqlite3")
         store = Store(cfg.db)
         store.init()
         store.connect("microsoft", "tok")
-        att1 = store.begin_sync("microsoft", expected_token="tok")
-        store.mark_sync("microsoft", "error", "Outlook closed", attempt=att1, error_kind="desktop_closed")
-        prior = store.sync_states()["microsoft"]
-        self.assertEqual(prior["error_kind"], "desktop_closed")
 
+        # Establish an older failed state with non-null timestamps, counts, and error_kind.
+        att1 = store.begin_sync("microsoft", expected_token="tok")
+        store.mark_sync("microsoft", "success", imported=4, updated=2, attempt=att1)
         att2 = store.begin_sync("microsoft", expected_token="tok")
-        self.assertTrue(store.restore_sync_state("microsoft", prior, attempt=att2))
+        store.mark_sync("microsoft", "error", "Outlook unavailable", attempt=att2, error_kind="desktop_unavailable")
+        prior = store.sync_states()["microsoft"]
+        self.assertEqual(prior["error_kind"], "desktop_unavailable")
+        self.assertEqual((prior["imported"], prior["updated"]), (4, 2))
+        self.assertIsNotNone(prior["last_started"])
+        self.assertIsNotNone(prior["last_finished"])
+        self.assertIsNotNone(prior["last_success"])
+
+        # restore_sync_state restores complete status, timestamps, counts, and error_kind.
+        att3 = store.begin_sync("microsoft", expected_token="tok")
+        self.assertTrue(store.restore_sync_state("microsoft", prior, attempt=att3))
         restored = store.sync_states()["microsoft"]
-        self.assertEqual(restored["error_kind"], "desktop_closed")
-        self.assertEqual(restored["error"], "Outlook closed")
+        for field in ("state", "error", "error_kind", "last_started", "last_finished", "last_success", "imported", "updated"):
+            self.assertEqual(restored[field], prior[field], field)
+
+        # A newer successful attempt clears error and error_kind; a stale attempt cannot overwrite it.
+        stale_attempt = "stale-attempt-id"
+        att_new = store.begin_sync("microsoft", expected_token="tok")
+        store.mark_sync("microsoft", "success", imported=5, updated=1, attempt=att_new)
+        winner = store.sync_states()["microsoft"]
+        self.assertEqual(winner["state"], "success")
+        self.assertIsNone(winner["error"])
+        self.assertIsNone(winner["error_kind"])
+
+        store.mark_sync("microsoft", "error", "Stale error", attempt=stale_attempt, error_kind="unavailable")
+        self.assertIsNone(store.finish_sync(
+            "microsoft", "tok", "tok", {}, None, "Stale error", state="error",
+            attempt=stale_attempt, error_kind="unavailable",
+        ))
+        after = store.sync_states()["microsoft"]
+        self.assertEqual(after, winner)
 
 
 if __name__ == "__main__":

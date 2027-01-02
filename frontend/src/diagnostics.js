@@ -42,16 +42,16 @@ export function providerBadge(provider, state = {}) {
 export function syncOutcome(name, res = {}) {
   const message = res.error || res.sync_error || ''
   if (res.sync_state === 'running') {
-    return { ok: true, status: `${name} refresh is still running.` }
+    return { kind: 'running', status: `${name} refresh is still running.` }
   }
   if (res.sync_state === 'needs_sign_in' || res.error_kind === 'auth') {
-    return { ok: false, error: message || `${name} requires signing in again.` }
+    return { kind: 'error', error: message || `${name} requires signing in again.` }
   }
   if (res.sync_state === 'error' || res.error) {
-    return { ok: false, error: message || `${name} could not refresh. Your previous data is still available.` }
+    return { kind: 'error', error: message || `${name} could not refresh. Your previous data is still available.` }
   }
   if (res.sync_state === 'success') {
-    return { ok: true, status: `${name} is up to date.` }
+    return { kind: 'success', status: `${name} is up to date.` }
   }
-  return { ok: true, status: `${name} refresh did not complete. Showing your last saved schedule.` }
+  return { kind: 'incomplete', status: `${name} refresh did not complete. Showing your last saved schedule.` }
 }

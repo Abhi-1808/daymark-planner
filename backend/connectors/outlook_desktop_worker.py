@@ -44,10 +44,15 @@ def select_account(session, requested=""):
         address = bennett_address(account.SmtpAddress)
         if address and (not requested or address == requested):
             matches.append((address, account))
-    if len(matches) != 1:
+    if len(matches) == 0:
         raise DesktopUnavailable(
-            "Open Classic Outlook with your Bennett account. If several Bennett accounts are present, enter the exact Bennett email in Daymark.",
-            error_kind="desktop_closed",
+            "No matching Bennett account was found in Classic Outlook. Open Classic Outlook with your Bennett account and try again.",
+            error_kind="desktop_unavailable",
+        )
+    if len(matches) > 1:
+        raise DesktopUnavailable(
+            "Multiple Bennett accounts are open in Classic Outlook. Enter the exact Bennett email address in Daymark.",
+            error_kind="desktop_unavailable",
         )
     return matches[0]
 
@@ -184,8 +189,8 @@ def main():
             except pythoncom.com_error as error:
                 if getattr(error, "hresult", None) == MK_E_UNAVAILABLE:
                     raise DesktopUnavailable(
-                        "Classic Outlook is not open. Open Classic Outlook with your Bennett account and try again.",
-                        error_kind="desktop_closed",
+                        "Daymark could not connect to Classic Outlook. Open Classic Outlook with the intended account, wait for it to finish starting, and retry.",
+                        error_kind="desktop_unavailable",
                     ) from None
                 raise
             result = handle_request(application, request, format_date)
