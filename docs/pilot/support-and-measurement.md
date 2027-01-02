@@ -20,7 +20,7 @@ Executed in a **fresh detached git worktree on an already provisioned developmen
   - Python: `Python 3.12.10` (`py -3.12` launcher present)
   - Node.js / npm: `v22.24.0` / `10.9.9`
   - Browser driver (verification only, **not** installed into `.venv`): headless Chromium `161.0.8219.4` via host Playwright
-- **Untested configurations (not yet pilot-qualified):** Windows 10, Python versions other than `3.12.10`, Node versions other than `v22.24.0`, and interactive desktop browsers (Edge, Chrome, Brave).
+- **Untested configurations (not yet pilot-qualified):** Windows 10, Python versions other than `3.12.10`, Node versions other than `v22.24.0`, and browsers other than the rehearsed `Google Chrome 159.0.8154.113` (isolated headless profile) and headless Chromium `161.0.8219.4` (e.g., Edge, Brave, or non-automated headed sessions).
 - **Commands & timings (warm local caches):**
   - `py -3 -m venv .venv` *(participant guide updated to explicit `py -3.12` + version check)* → **`10.9s`**
   - `pip install --require-hashes -r requirements.lock` (`27` packages, SHA-256 verified) → **`26.6s`**
