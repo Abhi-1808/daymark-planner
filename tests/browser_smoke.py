@@ -521,7 +521,7 @@ def school_outlook_timetable(browser, url):
     def sync(route):
         assert route.request.method == "POST"
         calls["sync"] += 1
-        route.fulfill(json={"totals": totals})
+        route.fulfill(json={"sync_state": "success", "totals": totals})
 
     page.route("**/api/workspace", workspace)
     page.route("**/api/connections/microsoft/start?onboarding=true", start)
@@ -567,7 +567,7 @@ def classic_outlook(browser, url):
         assert route.request.method == "POST"
         assert route.request.post_data_json == {"account": ""}
         connected = True
-        route.fulfill(json={"totals": totals})
+        route.fulfill(json={"sync_state": "success", "totals": totals})
 
     page.route("**/api/workspace", workspace)
     page.route("**/api/connections/microsoft/desktop", connect)

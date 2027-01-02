@@ -1090,11 +1090,11 @@ class AuditRegressionTests(unittest.TestCase):
             store.connect("bennett", providers.seal_feed(self.config.bennett_url))
             original = store.finish_sync
 
-            def race(provider, old_token, token, feeds, synced, error=None, state=None, *, attempt=None):
-                original(provider, old_token, token, feeds, synced, error, state=state, attempt=attempt)
+            def race(provider, old_token, token, feeds, synced, error=None, state=None, *, attempt=None, error_kind=None):
+                original(provider, old_token, token, feeds, synced, error, state=state, attempt=attempt, error_kind=error_kind)
                 # Disconnect lands after the data commit, before the status write.
                 store.disconnect(provider)
-                original(provider, old_token, token, {}, synced, error, state=state, attempt=attempt)
+                original(provider, old_token, token, {}, synced, error, state=state, attempt=attempt, error_kind=error_kind)
 
             with patch.object(store, "finish_sync", side_effect=race):
                 providers.sync("bennett")

@@ -4,6 +4,7 @@ import { api } from './api.js'
 import { remember, setting } from './device.js'
 import { ClassicOutlookConnect, FileImportForm, importSummary, SchoolSignIn, SchoolTimetable } from './onboarding.jsx'
 import { dateLabel, dayOf, sources, timeLabel } from './planner.js'
+import { providerBadge, syncOutcome } from './diagnostics.js'
 import { Empty, ErrorText, Field, Modal, SectionTitle, Tag } from './ui.jsx'
 
 const providerDetails = {
@@ -111,12 +112,9 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
         const isGoogle = provider === 'google'
         const needsBennettLink = provider === 'bennett' && !state.configured
         const canUploadCamu = provider === 'camu' && !state.available
-        const importing = state.state === 'importing'
+        const importing = state.state === 'importing' || state.sync_state === 'running'
         const camuSyncUnavailable = provider === 'camu' && !state.available
-        const needsSignIn = !camuSyncUnavailable && state.sync_state === 'needs_sign_in'
-        const providerError = camuSyncUnavailable ? '' : state.error || (state.sync_state === 'error' ? state.sync_error : '')
-        const providerStatus = needsSignIn ? 'Sign in again' : providerError ? 'Sign-in issue' : importing && !camuSyncUnavailable ? 'Importing' : camuSyncUnavailable ? (state.connected ? 'Sync unavailable' : 'File import available') : state.synced ? 'Connected' : state.browser ? 'Sign-in available' : needsBennettLink ? 'Export link needed'
-          : canUploadCamu ? 'File import available' : state.available ? 'Ready to connect' : 'Setup needed'
+        const [providerStatus, statusColor, providerError] = providerBadge(provider, state)
         return <div className="provider" key={provider}>
           <span className="metric-icon teal">{provider === 'bennett' ? <CalendarDays size={19} /> : <Plug size={19} />}</span>
           <div className="provider-description"><strong>{name}</strong><span>{state.browser
@@ -128,15 +126,16 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
               ? 'No events or tasks in the current LMS calendar window.' : importSummary(state.totals)} Last synced {dateLabel(dayOf(state.synced, zone))} at {timeLabel(state.synced, zone)}</span>}
             {(state.imported > 0 || state.updated > 0) && <span className="small muted">{state.imported || 0} new, {state.updated || 0} updated on the last refresh</span>}
             {providerError && <ErrorText error={providerError} />}</div>
-          <span role="status"><Tag color={needsSignIn || camuSyncUnavailable ? 'amber' : providerError ? 'rose' : state.synced ? 'teal' : 'blue'}>{providerStatus}</Tag></span>
+          <span role="status"><Tag color={statusColor}>{providerStatus}</Tag></span>
           <div className="inline wrap">
             {state.browser && provider === 'bennett' && <SchoolSignIn provider={provider} request={request} busy={busy} disabled={!canEdit} run={run}
               onImport={totals => setStatus(`${name} sign-in successful. ${importSummary(totals)}`)} onComplete={refresh} />}
             {state.connected ? <>
               <button className="button secondary" aria-label={`Sync now — ${name}`} disabled={!canEdit || !!busy || !state.available} onClick={() => run(provider, async () => {
                 const res = await request(`/api/connections/${provider}/sync`, { method: 'POST' })
-                if (res.error) throw new Error(res.error)
-                setStatus(`${name} is up to date.`)
+                const outcome = syncOutcome(name, res)
+                if (!outcome.ok) throw new Error(outcome.error)
+                setStatus(outcome.status)
               })}><RefreshCw size={15} /> {busy === provider ? 'Syncing…' : 'Sync now'}</button>
               {(provider === 'microsoft' || isGoogle) && <button className="text-button" disabled={!canEdit || !!busy || !(isGoogle ? state.available : state.graph_available ?? state.available)}
                 onClick={() => run(provider, () => toggleConnection(provider))}>Reconnect {isGoogle ? 'Google' : 'Microsoft'}</button>}
@@ -157,8 +156,9 @@ export function Settings({ workspace, request, create, canEdit, install, logout,
               onConnect={() => run('school-outlook', () => toggleConnection('microsoft'))}
               onSync={() => run('school-outlook', async () => {
                 const response = await request('/api/connections/microsoft/sync', { method: 'POST' })
-                if (response.error) throw new Error(response.error)
-                setStatus(`Outlook refreshed. ${importSummary(response.totals)}`)
+                const outcome = syncOutcome('Outlook', response)
+                if (!outcome.ok) throw new Error(outcome.error)
+                setStatus(response.sync_state === 'success' ? `Outlook refreshed. ${importSummary(response.totals)}` : outcome.status)
               })} />
           </div>}
         </div>

@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS sync_state (
   provider TEXT PRIMARY KEY, state TEXT NOT NULL, error TEXT,
   last_started TEXT, last_finished TEXT, last_success TEXT,
   imported INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0,
-  attempt_id TEXT
+  attempt_id TEXT, error_kind TEXT
 );
 """
 
@@ -110,6 +110,8 @@ class Store:
                 conn.execute(f"ALTER TABLE sync_state ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
         if "attempt_id" not in columns:
             conn.execute("ALTER TABLE sync_state ADD COLUMN attempt_id TEXT")
+        if "error_kind" not in columns:
+            conn.execute("ALTER TABLE sync_state ADD COLUMN error_kind TEXT")
         conn.commit()
 
     @staticmethod
@@ -143,7 +145,7 @@ class Store:
             records = conn.execute("SELECT id, modified FROM records ORDER BY modified, id").fetchall()
             dismissed = conn.execute("SELECT * FROM dismissed").fetchall()
             connections = conn.execute("SELECT provider, token, synced, error FROM connections").fetchall()
-            states = conn.execute("SELECT provider, state, error, last_finished, imported, updated FROM sync_state").fetchall()
+            states = conn.execute("SELECT provider, state, error, error_kind, last_finished, imported, updated FROM sync_state").fetchall()
             return digest(json.dumps([
                 preferences["payload"] if preferences else "",
                 [(row["id"], row["modified"]) for row in records],
@@ -459,7 +461,7 @@ class Store:
             conn.execute("DELETE FROM oauth_states")
             conn.execute("DELETE FROM sessions")
 
-    def finish_sync(self, provider, old_token, token, feeds, synced, error=None, state=None, *, attempt=None):
+    def finish_sync(self, provider, old_token, token, feeds, synced, error=None, state=None, *, attempt=None, error_kind=None):
         """Commit refreshed data, counts and final status in one transaction.
 
         The whole result is published only if the connection is still the one the sync
@@ -492,7 +494,7 @@ class Store:
                         updated += 1
                 self.upsert(conn, source, entries)
             if state is not None:
-                self.write_sync(conn, provider, state, error, imported, updated)
+                self.write_sync(conn, provider, state, error, imported, updated, error_kind=error_kind)
         return {"imported": imported, "updated": updated}
 
     def issue_session(self, token):
@@ -532,7 +534,7 @@ class Store:
         """Mark any run left in 'running' by a previous process as interrupted."""
         with self.tx() as conn:
             conn.execute("""
-              UPDATE sync_state SET state='error', error=?, last_finished=?, attempt_id=NULL
+              UPDATE sync_state SET state='error', error=?, error_kind='unavailable', last_finished=?, attempt_id=NULL
               WHERE state='running'
             """, ("The previous refresh was interrupted; it will retry.", datetime.now(timezone.utc).isoformat()))
 
@@ -577,11 +579,11 @@ class Store:
             row = conn.execute("SELECT token FROM connections WHERE provider=?", (provider,)).fetchone()
             return bool(row and row["token"] == expected_token)
 
-    def mark_sync(self, provider, state, error=None, imported=None, updated=None, *, attempt=None):
+    def mark_sync(self, provider, state, error=None, imported=None, updated=None, *, attempt=None, error_kind=None):
         with self.tx() as conn:
             conn.execute("BEGIN IMMEDIATE")
             if attempt is None or self.active_attempt(conn, provider, attempt):
-                self.write_sync(conn, provider, state, error, imported, updated)
+                self.write_sync(conn, provider, state, error, imported, updated, error_kind=error_kind)
 
     def restore_sync_state(self, provider, prior, *, attempt):
         """Restore a provider's exact prior sync_state row (or delete it if absent).
@@ -599,17 +601,17 @@ class Store:
             else:
                 conn.execute("""
                     UPDATE sync_state
-                    SET state=?, error=?, last_started=?, last_finished=?,
+                    SET state=?, error=?, error_kind=?, last_started=?, last_finished=?,
                         last_success=?, imported=?, updated=?, attempt_id=NULL
                     WHERE provider=?
                 """, (
-                    prior["state"], prior["error"], prior["last_started"], prior["last_finished"],
+                    prior["state"], prior["error"], prior.get("error_kind"), prior["last_started"], prior["last_finished"],
                     prior["last_success"], prior["imported"], prior["updated"], provider,
                 ))
             return True
 
     @staticmethod
-    def write_sync(conn, provider, state, error=None, imported=None, updated=None):
+    def write_sync(conn, provider, state, error=None, imported=None, updated=None, *, error_kind=None):
         now = datetime.now(timezone.utc).isoformat()
         row = conn.execute("SELECT * FROM sync_state WHERE provider=?", (provider,)).fetchone()
         started = row["last_started"] if row else None
@@ -617,6 +619,7 @@ class Store:
         success = row["last_success"] if row else None
         count_imported = row["imported"] if row else 0
         count_updated = row["updated"] if row else 0
+        stored_kind = error_kind if state in ("error", "needs_sign_in") else None
         if state == "running":
             started = now
         if state in ("success", "error", "needs_sign_in"):
@@ -628,13 +631,13 @@ class Store:
             if updated is not None:
                 count_updated = max(0, int(updated))
         conn.execute("""
-          INSERT INTO sync_state (provider, state, error, last_started, last_finished, last_success, imported, updated)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO sync_state (provider, state, error, error_kind, last_started, last_finished, last_success, imported, updated)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(provider) DO UPDATE SET state=excluded.state, error=excluded.error,
-            last_started=excluded.last_started, last_finished=excluded.last_finished,
+            error_kind=excluded.error_kind, last_started=excluded.last_started, last_finished=excluded.last_finished,
             last_success=excluded.last_success, imported=excluded.imported, updated=excluded.updated,
             attempt_id=NULL
-        """, (provider, state, error, started, finished, success, count_imported, count_updated))
+        """, (provider, state, error, stored_kind, started, finished, success, count_imported, count_updated))
         return now
 
 

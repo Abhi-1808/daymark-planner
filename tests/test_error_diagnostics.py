@@ -1,0 +1,272 @@
+"""Focused regression tests for structured connector error diagnostics (#25)."""
+
+import json
+import os
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
+from backend.config import Settings
+from backend.connectors.outlook_desktop import DesktopOutlookError, desktop_request
+from backend.main import create_app
+from backend.providers import ProviderError, Providers, classify_http_error
+from backend.store import Store
+
+ORIGIN = "http://localhost:8000"
+BENNETT_SECRET_URL = "https://lms.bennett.edu.in/calendar/export_execute.php?userid=1&authtoken=diag-secret-token"
+
+
+class ConnectorErrorDiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.key = Fernet.generate_key().decode()
+
+    def make_config(self, name="diag.sqlite3", *, bennett_url="", google_client=False):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("DAYMARK_")}
+        env.update(
+            DAYMARK_ORIGIN=ORIGIN,
+            DAYMARK_DB=str(Path(self.temp.name) / name),
+            DAYMARK_SYNC_SECONDS="0",
+            DAYMARK_PASSWORD="",
+            DAYMARK_TOKEN_KEY=self.key,
+            DAYMARK_BENNETT_ICS=bennett_url,
+            DAYMARK_GOOGLE_CLIENT_ID="synth-client-id" if google_client else "",
+            DAYMARK_GOOGLE_CLIENT_SECRET="synth-client-secret" if google_client else "",
+            DAYMARK_GOOGLE_DESKTOP_CLIENT_FILE="",
+            DAYMARK_MICROSOFT_DESKTOP_CLIENT_FILE="",
+        )
+        with patch.dict(os.environ, env, clear=True):
+            return Settings()
+
+    def _seed_google(self, cfg):
+        store = Store(cfg.db)
+        store.init()
+        providers = Providers(cfg, store)
+        encrypted = providers.seal({
+            "access_token": "synth-access",
+            "refresh_token": "synth-refresh",
+            "scope": "https://www.googleapis.com/auth/calendar.events.readonly",
+            "expires_at": 9999999999,
+        })
+        store.connect("google", encrypted)
+        return store, providers, encrypted
+
+    def test_classify_http_error_distinguishes_auth_quota_outage_and_unknown(self):
+        def make_err(status, body):
+            req = httpx.Request("GET", "https://example.invalid/api")
+            res = httpx.Response(status, json=body, request=req)
+            return httpx.HTTPStatusError("boom secret-body", request=req, response=res)
+
+        kind, needs, msg = classify_http_error(make_err(401, {"error": {"status": "UNAUTHENTICATED"}}))
+        self.assertEqual((kind, needs), ("auth", True))
+        self.assertNotIn("secret-body", msg)
+
+        kind, needs, _ = classify_http_error(make_err(429, {"error": {"message": "slow down"}}))
+        self.assertEqual((kind, needs), ("rate_limit", False))
+
+        kind, needs, _ = classify_http_error(make_err(403, {
+            "error": {"errors": [{"reason": "rateLimitExceeded"}], "message": "quota"}
+        }))
+        self.assertEqual((kind, needs), ("rate_limit", False))
+
+        kind, needs, _ = classify_http_error(make_err(503, {"error": {"message": "down"}}))
+        self.assertEqual((kind, needs), ("unavailable", False))
+
+        # Arbitrary text mentioning auth keywords must NOT be inferred as auth.
+        kind, needs, msg = classify_http_error(make_err(400, {"error": {"message": "invalid_grant password unauthorized"}}))
+        self.assertEqual((kind, needs), ("unknown", False))
+        self.assertNotIn("password", msg.lower())
+
+    def test_sync_failures_preserve_records_and_last_success_and_recover(self):
+        cfg = self.make_config("google-diag.sqlite3", google_client=True)
+        store, providers, _ = self._seed_google(cfg)
+
+        mode = {"step": "ok"}
+
+        def handler(request: httpx.Request):
+            step = mode["step"]
+            if request.url.path.endswith("/token"):
+                if step == "auth":
+                    return httpx.Response(401, json={"error": "invalid_grant"})
+                return httpx.Response(200, json={"access_token": "synth-access-2", "expires_in": 3600})
+            if step == "ok":
+                return httpx.Response(200, json={
+                    "kind": "calendar#events",
+                    "items": [{
+                        "id": "evt-1",
+                        "summary": "Initial Event",
+                        "start": {"date": "2027-01-20"},
+                        "end": {"date": "2027-01-21"},
+                    }],
+                })
+            if step == "recovered":
+                return httpx.Response(200, json={
+                    "kind": "calendar#events",
+                    "items": [{
+                        "id": "evt-1",
+                        "summary": "Recovered Event",
+                        "start": {"date": "2027-01-20"},
+                        "end": {"date": "2027-01-21"},
+                    }],
+                })
+            if step == "503":
+                return httpx.Response(503, json={"error": {"message": "upstream-secret"}})
+            if step == "429":
+                return httpx.Response(429, json={"error": {"message": "rate-secret"}})
+            if step == "timeout":
+                raise httpx.ConnectTimeout("timeout secret-host", request=request)
+            if step == "malformed":
+                return httpx.Response(200, json={"unexpected": True})
+            if step == "auth":
+                return httpx.Response(401, json={"error": {"status": "UNAUTHENTICATED"}})
+            raise AssertionError(step)
+
+        providers.transport = httpx.MockTransport(handler)
+        providers.sync("google")
+        baseline = store.snapshot()
+        baseline_sync = store.sync_states()["google"]
+        self.assertEqual(baseline_sync["state"], "success")
+        self.assertIsNone(baseline_sync["error_kind"])
+        self.assertEqual([r["title"] for r in baseline["records"]], ["Initial Event"])
+        saved_success = baseline_sync["last_success"]
+
+        for step, expected_kind, expected_state, skip_auto in (
+            ("503", "unavailable", "error", False),
+            ("429", "rate_limit", "error", False),
+            ("timeout", "unavailable", "error", False),
+            ("malformed", "invalid_response", "error", False),
+            ("auth", "auth", "needs_sign_in", True),
+        ):
+            mode["step"] = step
+            providers.sync("google")
+            snap = store.snapshot()
+            sync = store.sync_states()["google"]
+            self.assertEqual(sync["state"], expected_state, step)
+            self.assertEqual(sync["error_kind"], expected_kind, step)
+            self.assertEqual(sync["last_success"], saved_success, step)
+            self.assertEqual(providers.should_skip_automatic("google"), skip_auto, step)
+            self.assertEqual([r["title"] for r in snap["records"]], ["Initial Event"], step)
+            for secret in ("upstream-secret", "rate-secret", "secret-host", "synth-access", "synth-refresh"):
+                self.assertNotIn(secret, sync["error"] or "")
+
+        # Successful recovery clears error & error_kind, updates record and last_success.
+        mode["step"] = "recovered"
+        providers.sync("google")
+        rec_sync = store.sync_states()["google"]
+        self.assertEqual(rec_sync["state"], "success")
+        self.assertIsNone(rec_sync["error"])
+        self.assertIsNone(rec_sync["error_kind"])
+        self.assertEqual([r["title"] for r in store.snapshot()["records"]], ["Recovered Event"])
+
+    def test_unknown_message_and_canceled_error_do_not_infer_auth(self):
+        cfg = self.make_config("bennett-diag.sqlite3", bennett_url=BENNETT_SECRET_URL)
+        store = Store(cfg.db)
+        store.init()
+        providers = Providers(cfg, store)
+        store.connect("bennett", "env-feed")
+
+        with patch.object(providers, "bennett_events", side_effect=ProviderError("Something failed with invalid_grant word")):
+            providers.sync("bennett")
+        s1 = store.sync_states()["bennett"]
+        self.assertEqual(s1["state"], "error")
+        self.assertEqual(s1["error_kind"], "unknown")
+        self.assertFalse(providers.should_skip_automatic("bennett"))
+        self.assertNotIn("diag-secret-token", s1["error"] or "")
+
+        with patch.object(providers, "bennett_events", side_effect=ProviderError("Sign-in canceled. No changes were made.", error_kind="canceled")):
+            providers.sync("bennett")
+        s2 = store.sync_states()["bennett"]
+        self.assertEqual(s2["state"], "error")
+        self.assertEqual(s2["error_kind"], "canceled")
+        self.assertFalse(providers.should_skip_automatic("bennett"))
+
+        # HTML body instead of ICS -> invalid_response without leaking private feed URL.
+        def html_handler(request):
+            return httpx.Response(200, headers={"content-type": "text/html"}, text="<html>login</html>")
+
+        providers.transport = httpx.MockTransport(html_handler)
+        providers.sync("bennett")
+        s3 = store.sync_states()["bennett"]
+        self.assertEqual(s3["error_kind"], "invalid_response")
+        self.assertNotIn("diag-secret-token", s3["error"] or "")
+
+    def test_desktop_request_allowlists_error_kind_and_migrates_legacy_db(self):
+        class FakeProc:
+            def __init__(self, stdout, returncode=1):
+                self.stdout = stdout
+                self.returncode = returncode
+
+        with patch("backend.connectors.outlook_desktop.sys.platform", "win32"), \
+             patch("backend.connectors.outlook_desktop.classic_outlook_installed", return_value=True), \
+             patch("backend.connectors.outlook_desktop.find_spec", return_value=object()):
+            with self.assertRaises(DesktopOutlookError) as ctx:
+                desktop_request(
+                    "read",
+                    runner=lambda *a, **k: FakeProc(json.dumps({
+                        "error": "Classic Outlook is not open.",
+                        "error_kind": "desktop_closed",
+                    })),
+                )
+            self.assertEqual(ctx.exception.error_kind, "desktop_closed")
+
+            with self.assertRaises(DesktopOutlookError) as ctx2:
+                desktop_request(
+                    "read",
+                    runner=lambda *a, **k: FakeProc(json.dumps({
+                        "error": "raw stack trace secret",
+                        "error_kind": "unrecognized_kind",
+                    })),
+                )
+            self.assertEqual(ctx2.exception.error_kind, "unknown")
+            self.assertNotIn("secret", str(ctx2.exception))
+
+        # Legacy DB without error_kind migrates cleanly and exposes error_kind in API.
+        legacy_db = Path(self.temp.name) / "legacy.sqlite3"
+        con = sqlite3.connect(legacy_db)
+        con.execute("""
+            CREATE TABLE sync_state (
+                provider TEXT PRIMARY KEY, state TEXT NOT NULL, error TEXT,
+                last_started TEXT, last_finished TEXT, last_success TEXT
+            )
+        """)
+        con.execute("INSERT INTO sync_state VALUES ('google', 'error', 'Old error', NULL, NULL, NULL)")
+        con.commit()
+        con.close()
+
+        cfg = self.make_config("legacy.sqlite3")
+        with TestClient(create_app(cfg), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+            ws = client.get("/api/workspace")
+            self.assertEqual(ws.status_code, 200)
+            self.assertIn("error_kind", ws.json()["connections"]["google"])
+            self.assertIsNone(ws.json()["connections"]["google"]["error_kind"])
+            sync_res = client.get("/api/sync/status").json()
+            g = next(s for s in sync_res["sources"] if s["name"] == "google")
+            self.assertIn("error_kind", g)
+            self.assertIsNone(g["error_kind"])
+
+    def test_restore_sync_state_preserves_error_kind(self):
+        cfg = self.make_config("restore-kind.sqlite3")
+        store = Store(cfg.db)
+        store.init()
+        store.connect("microsoft", "tok")
+        att1 = store.begin_sync("microsoft", expected_token="tok")
+        store.mark_sync("microsoft", "error", "Outlook closed", attempt=att1, error_kind="desktop_closed")
+        prior = store.sync_states()["microsoft"]
+        self.assertEqual(prior["error_kind"], "desktop_closed")
+
+        att2 = store.begin_sync("microsoft", expected_token="tok")
+        self.assertTrue(store.restore_sync_state("microsoft", prior, attempt=att2))
+        restored = store.sync_states()["microsoft"]
+        self.assertEqual(restored["error_kind"], "desktop_closed")
+        self.assertEqual(restored["error"], "Outlook closed")
+
+
+if __name__ == "__main__":
+    unittest.main()
