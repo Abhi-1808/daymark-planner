@@ -174,10 +174,29 @@ class Providers:
         ):
             self.cipher = Fernet(local_token_key(self.key_path))
 
+    def _saved_bennett_url(self, connection):
+        if not connection:
+            return None
+        token = connection["token"]
+        if token.startswith("feed:"):
+            if self.cipher is None:
+                return None
+            try:
+                decoded = json.loads(self.cipher.decrypt(token.removeprefix("feed:").encode()))
+                return decoded if isinstance(decoded, str) and decoded else None
+            except (InvalidToken, ValueError, TypeError, UnicodeDecodeError):
+                return None
+        return self.bennett_url or None
+
     def save_bennett_feed(self, url, *, session=None):
         validate_bennett_url(url)
         with self.locks["bennett"]:
             previous = self.store.connection("bennett")
+            saved_url = self._saved_bennett_url(previous)
+            is_replacement = bool(saved_url and url != saved_url)
+            prior = self.store.sync_states().get("bennett")
+            if prior is not None and prior.get("state") == "running":
+                prior = None
             attempt = self.store.begin_sync("bennett", session=session)
             if attempt is None:
                 raise ProviderError("A Bennett refresh is already running. Try again shortly.")
@@ -190,15 +209,22 @@ class Providers:
                 if counts is None:
                     raise ProviderError("The Bennett connection changed. Try again.")
             except ProviderError as error:
-                kind = error.error_kind or ("auth" if error.needs_sign_in else "unknown")
-                state = "needs_sign_in" if error.needs_sign_in else "error"
-                self.store.mark_sync("bennett", state, str(error), attempt=attempt, error_kind=kind)
+                if is_replacement:
+                    if not self.store.restore_sync_state("bennett", prior, attempt=attempt):
+                        raise ProviderError("The Bennett connection changed. Try again.") from None
+                else:
+                    kind = error.error_kind or ("auth" if error.needs_sign_in else "unknown")
+                    state = "needs_sign_in" if error.needs_sign_in else "error"
+                    self.store.mark_sync("bennett", state, str(error), attempt=attempt, error_kind=kind)
                 raise
             except Exception:
-                self.store.mark_sync(
-                    "bennett", "error", "The Bennett connection could not be saved.",
-                    attempt=attempt, error_kind="unknown",
-                )
+                if is_replacement:
+                    self.store.restore_sync_state("bennett", prior, attempt=attempt)
+                else:
+                    self.store.mark_sync(
+                        "bennett", "error", "The Bennett connection could not be saved.",
+                        attempt=attempt, error_kind="unknown",
+                    )
                 raise
 
     def seal_feed(self, url):
@@ -1129,13 +1155,28 @@ def graph_body_text(body):
 
 def _format_mail_header(item):
     if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip():
-        raise ProviderError("Outlook returned an email header without an identifier.")
-    address = (item.get("from") or {}).get("emailAddress") or {}
+        raise ProviderError("Outlook returned an email header without an identifier.", error_kind="invalid_response")
+    raw_from = item.get("from")
+    if raw_from is None:
+        raw_from = {}
+    elif not isinstance(raw_from, dict):
+        raise ProviderError("Outlook returned an invalid email header.", error_kind="invalid_response")
+    address = raw_from.get("emailAddress")
+    if address is None:
+        address = {}
+    elif not isinstance(address, dict):
+        raise ProviderError("Outlook returned an invalid email header.", error_kind="invalid_response")
+    subject = item.get("subject")
+    received = item.get("receivedDateTime")
+    sender_address = address.get("address")
+    sender_name = address.get("name")
+    if any(value is not None and not isinstance(value, str) for value in (subject, received, sender_address, sender_name)):
+        raise ProviderError("Outlook returned an invalid email header.", error_kind="invalid_response")
     return {
         "id": item["id"],
-        "subject": text_value(item.get("subject"), 200) or "Untitled message",
-        "sender": text_value(address.get("address") or address.get("name"), 200),
-        "received": item.get("receivedDateTime"),
+        "subject": text_value(subject, 200) or "Untitled message",
+        "sender": text_value(sender_address or sender_name, 200),
+        "received": received,
     }
 
 

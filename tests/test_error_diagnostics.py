@@ -668,6 +668,28 @@ class ConnectorErrorDiagnosticsTests(unittest.TestCase):
             self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "invalid_response")
             self.assertEqual(db_snapshot(), before)
 
+            # 3b. Malformed individual desktop-mail headers -> HTTP 409, invalid_response, DB unchanged
+            malformed_headers = [
+                {"subject": "Missing id"},
+                "not-a-dict",
+                {"id": "m-bad-from", "from": "faculty@bennett.edu.in"},
+                {"id": "m-bad-addr-obj", "from": {"emailAddress": ["bad"]}},
+                {"id": "m-bad-addr-val", "from": {"emailAddress": {"address": 123}}},
+                {"id": "m-bad-name-val", "from": {"emailAddress": {"name": 456}}},
+                {"id": "m-bad-subject", "subject": 789},
+                {"id": "m-bad-received", "receivedDateTime": 1700000000},
+            ]
+            for bad_item in malformed_headers:
+                with self.subTest(bad_item=bad_item):
+                    with patch("backend.providers.desktop_request", return_value={
+                        "account": "student@bennett.edu.in",
+                        "messages": [bad_item],
+                    }):
+                        r = client.get("/api/outlook/mail")
+                    self.assertEqual(r.status_code, 409)
+                    self.assertEqual(r.headers.get("X-Daymark-Error-Kind"), "invalid_response")
+                    self.assertEqual(db_snapshot(), before)
+
             # 4. Successful mail fetch leaves sync_state, timestamps, counts, records, and token untouched
             with patch("backend.providers.desktop_request", return_value={
                 "account": "student@bennett.edu.in",
@@ -681,6 +703,91 @@ class ConnectorErrorDiagnosticsTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200)
             self.assertEqual(r.json()[0]["subject"], "Lab reminder")
             self.assertEqual(db_snapshot(), before)
+
+    def test_bennett_replacement_auth_failure_preserves_working_feed_auto_refresh(self):
+        from datetime import date, timedelta
+        from contextlib import contextmanager
+
+        cfg = self.make_config("bennett-ab.sqlite3")
+        app = create_app(cfg)
+        feed_a = "https://lms.bennett.edu.in/calendar/export_execute.php?userid=1&authtoken=feed-a-token"
+        feed_b = "https://lms.bennett.edu.in/calendar/export_execute.php?userid=1&authtoken=feed-b-token"
+        start_day = (date.today() + timedelta(days=1)).strftime("%Y%m%d")
+        end_day = (date.today() + timedelta(days=2)).strftime("%Y%m%d")
+        ics_a1 = (
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:ab-1\r\n"
+            f"DTSTART;VALUE=DATE:{start_day}\r\nDTEND;VALUE=DATE:{end_day}\r\n"
+            "SUMMARY:Feed A Deadline\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        ).encode("utf-8")
+        ics_a2 = ics_a1.replace(b"Feed A Deadline", b"Feed A Refreshed")
+
+        class FakeClient:
+            def __init__(self, handler):
+                self._handler = handler
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+            @contextmanager
+            def stream(self, _method, url):
+                yield self._handler(url)
+
+        with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000)) as client:
+            store = Store(cfg.db)
+            providers = Providers(cfg, store)
+            client.get("/api/workspace")
+            headers = {"Origin": ORIGIN, "X-Daymark-CSRF": client.cookies.get("daymark_csrf", "")}
+
+            # Save working feed A.
+            with patch.object(Providers, "client", return_value=FakeClient(
+                lambda url: httpx.Response(200, headers={"content-type": "text/calendar"}, content=ics_a1,
+                                           request=httpx.Request("GET", url)),
+            )):
+                r_a = client.post("/api/connections/bennett/start", json={"subscription_url": feed_a}, headers=headers)
+            self.assertEqual(r_a.status_code, 200)
+            saved_token_a = store.connection("bennett")["token"]
+            saved_state_a = store.sync_states()["bennett"]
+            self.assertEqual(saved_state_a["state"], "success")
+            self.assertIsNone(saved_state_a["error_kind"])
+            self.assertFalse(providers.should_skip_automatic("bennett"))
+
+            # Attempt to replace feed A with different candidate feed B that returns 401.
+            with patch.object(Providers, "client", return_value=FakeClient(
+                lambda url: httpx.Response(401, request=httpx.Request("GET", url)),
+            )):
+                r_b = client.post("/api/connections/bennett/start", json={"subscription_url": feed_b}, headers=headers)
+            self.assertEqual(r_b.status_code, 422)
+            self.assertEqual(r_b.headers.get("X-Daymark-Error-Kind"), "auth")
+
+            # Feed A's token, records, sync_state, and automatic-refresh eligibility MUST remain intact.
+            self.assertEqual(store.connection("bennett")["token"], saved_token_a)
+            self.assertEqual(store.sync_states()["bennett"], saved_state_a)
+            self.assertFalse(providers.should_skip_automatic("bennett"))
+            self.assertEqual([r["title"] for r in store.snapshot()["records"]], ["Feed A Deadline"])
+
+            # Automatic refresh continues to work on saved feed A.
+            with patch.object(Providers, "client", return_value=FakeClient(
+                lambda url: httpx.Response(200, headers={"content-type": "text/calendar"}, content=ics_a2,
+                                           request=httpx.Request("GET", url)) if url == feed_a
+                else httpx.Response(401, request=httpx.Request("GET", url)),
+            )):
+                providers.sync("bennett")
+            self.assertEqual([r["title"] for r in store.snapshot()["records"]], ["Feed A Refreshed"])
+            self.assertEqual(store.sync_states()["bennett"]["state"], "success")
+
+            # Control: re-saving the SAME feed A when A itself fails auth MUST pause automatic refresh.
+            with patch.object(Providers, "client", return_value=FakeClient(
+                lambda url: httpx.Response(401, request=httpx.Request("GET", url)),
+            )):
+                r_a_fail = client.post("/api/connections/bennett/start", json={"subscription_url": feed_a}, headers=headers)
+            self.assertEqual(r_a_fail.status_code, 422)
+            self.assertEqual(r_a_fail.headers.get("X-Daymark-Error-Kind"), "auth")
+            self.assertEqual(store.sync_states()["bennett"]["state"], "needs_sign_in")
+            self.assertEqual(store.sync_states()["bennett"]["error_kind"], "auth")
+            self.assertTrue(providers.should_skip_automatic("bennett"))
 
 
 if __name__ == "__main__":
