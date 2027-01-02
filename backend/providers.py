@@ -389,14 +389,17 @@ class Providers:
                 if counts is None:
                     raise ProviderError("The Outlook connection changed during import. Try again.")
             except ProviderError as error:
-                self.store.mark_sync("microsoft", "error", str(error), attempt=attempt)
+                self.store.mark_sync("microsoft", "error", str(error), attempt=attempt, error_kind=error.error_kind)
                 raise
             except (ValueError, TypeError, KeyError, OSError):
                 message = "Classic Outlook returned an incomplete snapshot. Your previous data is still available."
-                self.store.mark_sync("microsoft", "error", message, attempt=attempt)
-                raise ProviderError(message) from None
+                self.store.mark_sync("microsoft", "error", message, attempt=attempt, error_kind="invalid_response")
+                raise ProviderError(message, error_kind="invalid_response") from None
             except Exception:
-                self.store.mark_sync("microsoft", "error", "Classic Outlook could not be connected.", attempt=attempt)
+                self.store.mark_sync(
+                    "microsoft", "error", "Classic Outlook could not be connected.",
+                    attempt=attempt, error_kind="unknown",
+                )
                 raise
         return counts
 
